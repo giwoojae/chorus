@@ -1,0 +1,320 @@
+const $ = id => document.getElementById(id), a = $("a"), esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const pic = k => `img/${k}.webp`, GC = g => `var(--g${g})`, fmt = n => Number(n).toLocaleString("ko-KR");
+const newId = () => b64(crypto.getRandomValues(new Uint8Array(9)));
+let toastT; const toast = m => { $("toast").textContent = m; $("toast").classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => $("toast").classList.remove("on"), 3200); };
+
+/* ---------- 서버 ---------- */
+const K = new URLSearchParams(location.hash.slice(1)).get("k") || store.get("k");
+let cls, me = null, all = [], off = 0, seen = 0, ses = store.get("ses");
+async function call(q, again = 2) {
+  cls ||= await hex("cls" + K);
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 40000), t0 = Date.now(); let r;
+  try { r = await (await fetch(API, { method: "POST", signal: c.signal, headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ c: cls, ...(ses || {}), ...q }) })).json(); }
+  catch { if (again) { await new Promise(x => setTimeout(x, 1500)); return call(q, again - 1); } return { ok: 0, net: 1, say: "연결되지 않았습니다. 인터넷을 확인하고 다시 시도하십시오." }; } finally { clearTimeout(t); }
+  if (r.busy && again) { await new Promise(x => setTimeout(x, 1500 + Math.random() * 3000)); return call(q, again - 1); }
+  if (r.now) off = r.now - (t0 + Date.now()) / 2;
+  if (r.out && ses) { ses = null; store.set("ses", null); location.reload(); }
+  if (r.me && r.now > seen) { seen = r.now; me = r.me; all = r.all; paint(); news(); }
+  return r;
+}
+const now = () => Date.now() + off;
+
+/* ---------- 이탈 기록(선생님 실시간 화면) ---------- */
+const MIN_AWAY = 2, BLUR_WAIT = 3000;   // 2초보다 짧은 이탈은 세지 않음, 화면 분할은 3초 뒤 이탈
+const fresh = () => ({ id: newId(), day: dayOf(Date.now()), name: "", first: 0, listen: 0, loops: 0, leaves: [], awayFrom: 0, why: "" });
+let S = store.get("me"); if (!S || S.day !== dayOf(Date.now()) || !S.id) S = { ...fresh(), name: S ? S.name : "" };
+let st = "ready", started = false, net = null, sealKey, ePub, blurTimer = 0, lock = null, seq = 0;
+const save = () => store.set("me", S);
+function swap(nm) {
+  const all = (store.get("others") || []).filter(o => o.day === dayOf(Date.now()) && o.name !== S.name);
+  if (S.name && S.first) all.push(S);
+  S = all.find(o => o.name === nm) || fresh(); store.set("others", all.filter(o => o !== S));
+}
+async function initSeal() {
+  const T = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: CFG.x, y: CFG.y }, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const e = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
+  sealKey = await crypto.subtle.deriveKey({ name: "ECDH", public: T }, e.privateKey, { name: "AES-GCM", length: 128 }, false, ["encrypt"]);
+  ePub = b64(await crypto.subtle.exportKey("raw", e.publicKey));
+}
+async function send() {
+  if (!started || !net || !sealKey) return;
+  const my = ++seq, iv = crypto.getRandomValues(new Uint8Array(12));
+  const msg = { id: S.id, name: S.name, day: S.day, t: Date.now(), st, first: S.first, listen: Math.round(S.listen), loops: S.loops, leaves: S.leaves.slice(-60), n: S.leaves.length, out: S.leaves.reduce((x, l) => x + l[1], 0), from: S.awayFrom, why: S.why };
+  const c = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, sealKey, new TextEncoder().encode(JSON.stringify(msg)));
+  if (my !== seq) return;
+  const p = JSON.stringify({ e: ePub, i: b64(iv), c: b64(c) });
+  net.list.forEach(x => x.connected && x.publish(CFG.topic + "/" + S.id, p, { retain: true, qos: 0 }));
+}
+function leave(why) {
+  if (!started || st === "done" || S.awayFrom) return;
+  S.awayFrom = Date.now(); S.why = why; st = "away"; save(); keepPos(); a.pause(); send();
+}
+function comeBack() {
+  if (!S.awayFrom) return;
+  const from = S.awayFrom, sec = Math.round((Date.now() - from) / 1000), why = S.why; S.awayFrom = 0; S.why = ""; st = "pause";
+  if (sec >= MIN_AWAY) {
+    S.leaves.push([from, sec, why]);
+    $("ot").textContent = `${S.leaves.length}번째 이탈이 기록되었습니다`;
+    $("od").textContent = `${span(sec)} 동안 연습 화면을 벗어났습니다. 선생님 화면에도 표시됩니다.`;
+    $("over").hidden = false; $("back").focus();
+  } else play();
+  save(); tickUI(); send();
+}
+document.addEventListener("visibilitychange", () => document.hidden ? leave("hide") : comeBack());
+addEventListener("pagehide", () => leave("hide"));
+addEventListener("pageshow", () => { if (started && !document.hidden) comeBack(); });
+addEventListener("blur", () => { clearTimeout(blurTimer); blurTimer = setTimeout(() => { if (!document.hidden && !document.hasFocus()) leave("blur"); }, BLUR_WAIT); });
+addEventListener("focus", () => { clearTimeout(blurTimer); if (S.awayFrom && started && !document.hidden) comeBack(); });
+addEventListener("pointerdown", () => { if (started && S.awayFrom && !document.hidden) comeBack(); });
+
+/* ---------- 음원과 재생 ---------- */
+let cur = { part: "main", mode: "clear", ...(store.get("cur") || {}) }, ready = "", loading = 0, lastT = 0, heard = 0, words = [];
+const fileOf = c => c.mode === "all" || c.mode === "inst" ? c.mode : c.mode + "_" + c.part;
+const keepPos = () => store.set("pos", { f: ready, t: lastT, h: heard, d: dayOf(Date.now()) });
+async function unlock(name, onPct) {
+  const url = "snd/" + name + ".bin", box = window.caches && await caches.open("chorus-snd-1").catch(() => 0); let r = box && await box.match(url), buf;
+  if (r) buf = await r.arrayBuffer();
+  else {
+    r = await fetch(url); if (!r.ok) throw Error("net");
+    const total = +r.headers.get("content-length") || 0, rd = r.body.getReader(), parts = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; if (total && onPct) onPct(Math.min(99, Math.round(n / total * 100))); }
+    buf = await new Blob(parts).arrayBuffer(); if (box) box.put(url, new Response(buf)).catch(() => {});
+  }
+  const key = await crypto.subtle.importKey("raw", unb64(K), "AES-GCM", false, ["decrypt"]);
+  return crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12));
+}
+async function load() {
+  const f = fileOf(cur); if (f === ready) return true;
+  const my = ++loading; a.pause(); ready = ""; lastT = heard = 0; $("play").disabled = true; $("play").textContent = "불러오는 중";
+  try {
+    const plain = await unlock(f, p => { if (my === loading) $("play").textContent = `불러오는 중 ${p}%`; }); if (my !== loading) return false;
+    if (a.src) URL.revokeObjectURL(a.src); a.src = URL.createObjectURL(new Blob([plain], { type: "audio/mpeg" })); ready = f;
+    const p = store.get("pos"); if (p && p.f === f && p.d === dayOf(Date.now()) && p.t > 3) { lastT = p.t; heard = p.h; a.addEventListener("loadedmetadata", () => { a.currentTime = p.t; }, { once: true }); }
+    $("play").disabled = false; tickUI(); return true;
+  } catch { if (my === loading) { $("play").textContent = "다시 불러오기"; $("play").disabled = false; toast("음원을 불러오지 못했습니다. 인터넷 연결을 확인하십시오."); } return false; }
+}
+async function keepOn() { try { if (navigator.wakeLock && (!lock || lock.released)) lock = await navigator.wakeLock.request("screen"); } catch {} }
+async function play() {
+  if (!ready && !await load()) return;
+  if (!started) { started = true; S.first = S.first || Date.now(); if (!net) net = connectAll(() => send(), tickUI); }
+  try { await a.play(); keepOn(); } catch { st = "pause"; tickUI(); send(); }
+}
+a.addEventListener("playing", () => { if (S.awayFrom || document.hidden) return a.pause(); st = "play"; tickUI(); send(); });
+a.addEventListener("pause", () => { if (st === "play") { st = "pause"; keepPos(); tickUI(); send(); } });
+// 위치 옮기기는 막고, 실제로 들은 만큼만 센다
+a.addEventListener("seeking", () => { const t = a.currentTime, d = a.duration || SONG; if (Math.abs(t - lastT) > 2 && !(lastT > d - 3 && t < 2)) a.currentTime = lastT; });
+a.addEventListener("ratechange", () => { if (a.playbackRate !== 1 && !window.TEST) a.playbackRate = 1; });
+a.addEventListener("timeupdate", () => {
+  const d = a.duration || SONG, t = a.currentTime;
+  if (lastT > d - 3 * a.playbackRate && t < d * .5) { if (heard + d - lastT >= RULE.minGap) finish(); lastT = heard = t; }
+  else { const s = t - lastT; if (s > 0 && s < 2 * a.playbackRate) heard += s; if (s < 2 * a.playbackRate) lastT = t; }
+  showTime();
+});
+if (navigator.mediaSession) for (const k of ["seekto", "seekforward", "seekbackward", "previoustrack", "nexttrack"]) try { navigator.mediaSession.setActionHandler(k, () => {}); } catch {}
+function finish() {
+  S.loops++; save(); send();
+  if (!COUNTED.includes(cur.mode)) return toast("전체 합창과 반주는 횟수에 넣지 않습니다.");
+  const q = store.get("q") || []; q.push({ who: ses.id, u: newId(), part: cur.part, mode: cur.mode, end: now() }); store.set("q", q.slice(-60));
+  setTimeout(flush, Math.random() * 5000);   // 다 같이 시작했을 때 한꺼번에 몰리지 않게 나눠 보낸다
+}
+let flushing = false;
+async function flush() {
+  const q = (store.get("q") || []).filter(p => ses && p.who === ses.id).slice(0, 20); if (!q.length || flushing) return;
+  flushing = true; const r = await call({ a: "plays", plays: q.map(p => ({ u: p.u, part: p.part, mode: p.mode, ago: Math.max(0, now() - p.end) })) }); flushing = false;
+  if (!r.ok) return;
+  const got = new Map(r.res); store.set("q", (store.get("q") || []).filter(p => !got.has(p.u)));
+  const v = [...got.values()], n = v.filter(x => x === "ok").length;
+  toast(n ? `${n}곡 완곡, ${n * RULE.perPlay}포인트를 받았습니다.` : v.includes("night") ? "새벽 0시부터 6시까지는 횟수에 넣지 않습니다." : v.includes("early") ? "12월 24일부터 횟수를 셉니다." : v.includes("end") ? "연습 기간이 끝나 횟수에 넣지 않습니다." : "다른 기기에서 같은 시간에 들은 곡은 한 번만 셉니다.");
+}
+let ask = 0, askT;
+function choose(n) {
+  const c = { ...cur, ...n }; if (n.part && !COUNTED.includes(cur.mode)) c.mode = "clear";
+  if (fileOf(c) === fileOf(cur)) return;
+  const id = fileOf(c); if (heard > 20 && ask !== id) { ask = id; clearTimeout(askT); askT = setTimeout(() => ask = 0, 4000); return toast("지금 곡은 처음부터 다시 시작합니다. 바꾸려면 한 번 더 누르십시오."); }
+  ask = 0; const was = st === "play"; cur = c; store.set("cur", c); store.set("pos", null); tickUI(); load().then(ok => ok && was && !S.awayFrom && play());
+}
+
+/* ---------- 화면 그리기 ---------- */
+const mm = x => Math.floor(x / 60) + ":" + String(Math.floor(x % 60)).padStart(2, "0"), html = (id, h) => { const e = $(id); if (e._h !== h) { e._h = h; e.innerHTML = h; } };
+let line = -2;
+function showTime() {
+  const d = a.duration || SONG, t = lastT; $("arc").style.width = t / d * 100 + "%"; $("time").textContent = mm(t) + " / " + mm(d);
+  let i = -1; while (i + 1 < words.length && words[i + 1][0] <= t + .15) i++;
+  if (i !== line) { line = i; const g = j => words[j] ? words[j][1] : ""; $("l0").textContent = g(i - 1); $("l1").textContent = i < 0 ? "나로부터 시작되리" : g(i) || "간주"; $("l2").textContent = g(i + 1); }
+}
+const mineRow = () => all.find(x => x.id === me.id) || { up: 0, main: 0, down: 0, win: 0 }, tot = x => x.up + x.main + x.down;
+function tickUI() {
+  if (!me) return;
+  document.body.classList.toggle("playing", st === "play");
+  if (!$("play").disabled) $("play").textContent = st === "play" ? "잠시 멈추기" : lastT > 3 ? "이어 듣기" : "듣기 시작";
+  $("net").textContent = !started ? "" : net && net.on ? "선생님 화면에 연결되어 있습니다." : "선생님 화면에 연결하는 중입니다. 노래는 그대로 들을 수 있습니다.";
+  $("s3").textContent = S.leaves.length ? `오늘 이탈 ${S.leaves.length}번` : "";
+  const m = mineRow(), n = now();
+  html("parts", Object.entries(PARTS).map(([k, v]) => `<button data-p="${k}" class="${COUNTED.includes(cur.mode) && cur.part === k ? "on" : ""}" aria-pressed="${COUNTED.includes(cur.mode) && cur.part === k}"><b class="t num">${m[k]}</b>${v}</button>`).join(""));
+  html("modes", Object.entries(MODES).map(([k, v]) => `<button data-m="${k}" class="${cur.mode === k ? "on" : ""}" aria-pressed="${cur.mode === k}">${v}</button>`).join(""));
+  const left = Math.max(0, winStart(n) + 216e5 - n) / 1000, clock = [left / 3600, left / 60 % 60, left % 60].map(x => String(Math.floor(x)).padStart(2, "0")).join(":");
+  const rk = ranked(all, x => x.win), my = rk.find(o => o.x.id === me.id), up = my && rk.filter(o => o.r < my.r).pop();
+  html("win", n >= RULE.end ? `<b class="t">연습 기간 종료</b>모은 포인트와 상자는 계속 쓸 수 있습니다` : n < RULE.start ? `<b class="t">12월 24일 시작</b>아침 6시부터 횟수를 셉니다` : !counted(n) ? `아침 6시까지<b class="t num">${clock}</b>새벽에는 횟수를 세지 않습니다` : `이번 구간 끝나기까지<b class="t num">${clock}</b>${my ? `${my.r}위${up ? `, ${up.r}위와 ${up.n - my.n}곡 차이` : ""}` : "아직 끝까지 들은 곡이 없습니다"}`);
+  if (view === "rank") rankInfo(clock);
+}
+const skins = () => isl().skin, isl = () => me.isle;
+let view = "play", rseg = "win", bseg = "mon";
+function go(v) {
+  if (view === "isle" && edit && v !== "isle") { edit = null; }
+  view = v; for (const s of document.querySelectorAll("#app>section")) s.hidden = s.id !== "v-" + v;
+  for (const b of $("nav").children) { b.classList.toggle("on", b.dataset.v === v); b.setAttribute("aria-current", b.dataset.v === v ? "page" : "false"); }
+  if (v === "isle") guest = null; if (v === "rank") call({ a: "state" }); paint();
+}
+function paint() {
+  if (!me) return;
+  $("hname").textContent = me.name; $("hpt").textContent = fmt(me.point);
+  const g = me.g, total = tot(mineRow()), left = GACHA.every - total % GACHA.every, own = k => ITEMS[k][2] < 0 || g.own[k];
+  $("nav").children[2].classList.toggle("dot", me.box > 0);
+  const pets = (isl().put.map(p => p[0]).concat(Object.keys(g.own))).filter((k, i, v) => ITEMS[k] && ITEMS[k][0] === "mon" && v.indexOf(k) === i).slice(0, 4);
+  html("band", [...pets.slice(0, 2), "", ...pets.slice(2)].map(k => k ? `<img src="${pic(k)}" alt="">` : `<img class="me" src="${pic(skins())}" alt="">`).join(""));
+  const need = GACHA.dayGoal - me.day, db = dayBox(winKey(now()).slice(0, 10)), soon = need > 0 && need <= left;
+  $("boxt").textContent = `${me.box ? `상자 ${me.box}개 있음, ` : ""}${soon ? `오늘 ${GACHA.dayGoal}곡 상자${db > 1 ? " " + db + "개" : ""}까지 ${need}곡` : `다음 상자까지 ${left}곡`}`; $("boxb").style.width = (soon ? me.day / GACHA.dayGoal : (GACHA.every - left) / GACHA.every) * 100 + "%";
+  tickUI();
+  if (view === "rank") paintRank(); if (view === "draw") paintDraw(); if (view === "book") paintBook(); if (view === "isle" && !edit) paintIsle();
+}
+function rankInfo(clock) {
+  const n = now(); $("rinfo").textContent = rseg === "win" ? (counted(n) ? `${winName(winKey(n))} 구간, ${clock} 남음. 1등 ${RULE.win[0]}, 2등 ${RULE.win[1]}, 3등 ${RULE.win[2]}, 4등과 5등 ${RULE.win[3]}포인트` : n >= RULE.end ? "연습 기간이 끝났습니다. 누적에서 최종 순위를 볼 수 있습니다." : "새벽 0시부터 6시까지는 횟수를 세지 않습니다.") : `매일 밤 12시에 1등 ${RULE.daily[0]}, 2등 ${RULE.daily[1]}, 3등 ${RULE.daily[2]}포인트를 받습니다.`;
+}
+function paintRank() {
+  for (const b of $("rseg").children) b.classList.toggle("on", b.dataset.r === rseg);
+  const f = rseg === "win" ? x => x.win : tot, r = ranked(all, f), pay = rseg === "win" ? RULE.win : RULE.daily, rest = all.filter(x => !f(x)).sort((x, y) => tot(y) - tot(x));
+  html("rlist", [...r, ...rest.map(x => ({ x, n: 0, r: 0 }))].map(o => `<li><button data-who="${esc(o.x.id)}" class="${o.x.id === me.id ? "me" : ""}"><span class="r t">${o.r || "-"}</span><img src="${pic(ITEMS[o.x.skin] ? o.x.skin : "s_a")}" alt="" loading="lazy"><span>${esc(o.x.name)}<em>${rseg === "win" ? `누적 ${tot(o.x)}곡` : `위 ${o.x.up}, 주음 ${o.x.main}, 아래 ${o.x.down}`}</em></span><span class="c t num">${o.n}<em>${o.r && pay[o.r - 1] ? pay[o.r - 1] + "포인트" : ""}</em></span></button></li>`).join(""));
+}
+const cost = n => n === 10 ? GACHA.cost10 : GACHA.cost;
+function paintDraw() {
+  const g = me.g; $("pity").textContent = `${GACHA.pity - g.pity}번 안에 전설 확정`;
+  const b = (use, n, t, s, ok, c = "") => `<button class="btn t ${c}" data-use="${use}" data-n="${n}" ${ok ? "" : "disabled"}>${t}<small>${s}</small></button>`;
+  html("dbtn", (me.box ? (me.box > 1 ? b("box", Math.min(10, me.box), `상자 ${Math.min(10, me.box)}개 열기`, `가진 상자 ${me.box}개`, 1, "wide blue") : b("box", 1, "상자 열기", "가진 상자 1개", 1, "wide blue")) : "") + b("point", 1, "1번 뽑기", fmt(cost(1)) + "포인트", me.point >= cost(1)) + b("point", 10, "10번 뽑기", fmt(cost(10)) + "포인트", me.point >= cost(10)));
+  html("odds", GRADES.map((x, i) => `<span style="color:${GC(i)}">${x} ${GACHA.odds[i]}%</span>`).join(""));
+  $("dnote").textContent = "이미 가진 것이 나오면 조각으로 바뀝니다. 조각은 도감에서 원하는 것으로 바꿀 수 있습니다.";
+}
+const itemCard = (k, extra = "", no = false) => `<button class="it ${no ? "no" : ""}" data-k="${k}" style="--c:${GC(ITEMS[k][2])}"><img src="${pic(k)}" alt="" loading="lazy">${extra ? `<i>${extra}</i>` : ""}<span>${ITEMS[k][1]}</span></button>`;
+function paintBook() {
+  const g = me.g, ks = Object.keys(ITEMS), n = ks.filter(k => ITEMS[k][2] >= 0 && g.own[k]).length;
+  $("shard").textContent = fmt(g.shard); $("binfo").textContent = `42개 가운데 ${n}개를 모았습니다. 같은 등급을 모두 모으면 상자 ${GACHA.setBox}개를 받습니다.`;
+  html("bseg", Object.entries(KINDS).map(([k, v]) => `<button data-b="${k}" class="${bseg === k ? "on" : ""}">${v}</button>`).join(""));
+  html("blist", ks.filter(k => ITEMS[k][0] === bseg).sort((x, y) => ITEMS[x][2] - ITEMS[y][2]).map(k => { const o = ITEMS[k][2] < 0 || g.own[k]; return itemCard(k, k === skins() ? "사용 중" : g.own[k] > 1 ? g.own[k] + "번" : "", !o); }).join(""));
+}
+function sheet(h) { $("sheet").innerHTML = `<div>${h}</div>`; $("sheet").hidden = false; $("sheet").querySelector("button")?.focus({ preventScroll: true }); }
+const shut = () => { $("sheet").hidden = true; };
+function detail(k) {
+  const [kd, nm, gr] = ITEMS[k], own = gr < 0 || me.g.own[k], c = GACHA.price[gr];
+  sheet(`<img class="pic ${own ? "" : "no"}" src="${pic(k)}" alt=""><h2 class="t">${nm}</h2><p><span class="tag" style="--c:${GC(gr)}">${gr < 0 ? "기본" : GRADES[gr]}</span> ${KINDS[kd]}</p>${!own ? `<button class="btn t" data-pick="${k}" ${me.g.shard >= c ? "" : "disabled"}>조각 ${c}개로 데려오기</button><p class="small">가진 조각 ${me.g.shard}개</p>` : kd === "skin" ? (k === skins() ? `<p>지금 쓰고 있는 모습입니다.</p>` : `<button class="btn t" data-skin="${k}">이 모습으로 바꾸기</button>`) : `<p class="small">내 섬의 꾸미기에서 놓을 수 있습니다.</p>`}<button class="quiet" data-x>닫기</button>`);
+}
+async function busy(b, q) { b.disabled = true; const r = await call(q); b.disabled = false; if (!r.ok) toast(r.say); return r.ok && r; }
+$("sheet").onclick = async e => {
+  const b = e.target.closest("button"); if (e.target === $("sheet") || b && "x" in b.dataset) return shut(); if (!b) return; const d = b.dataset;
+  if (d.pick && await busy(b, { a: "pick", item: d.pick })) detail(d.pick);
+  if (d.skin && await busy(b, { a: "isle", ...me.isle, skin: d.skin })) { store.set("picked", 1); shut(); toast("모습을 바꾸었습니다."); }
+};
+let newsAt = store.get("news") || 0;
+function news() {
+  const v = me.news.filter(n => n.t > newsAt); if (!v.length || !$("sheet").hidden || !$("reveal").hidden || !$("over").hidden || view !== "play" && view !== "rank") return;
+  newsAt = Math.max(...v.map(n => n.t)); store.set("news", newsAt);
+  sheet(`<h2 class="t">포인트 도착</h2><ul class="news">${v.map(n => `<li><span>${esc(n.w)}</span><b>${n.p > 0 ? "+" : ""}${n.p}</b></li>`).join("")}</ul><button class="btn t" data-x>확인</button>`);
+}
+
+/* ---------- 뽑기 연출 ---------- */
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function drawBox(use, n) {
+  if (!$("reveal").hidden) return;
+  // 응답을 못 받은 뽑기가 있으면 같은 번호로 다시 물어 결과를 잃지 않게 한다
+  const R = $("reveal"), old = store.get("draw"), q = old && old.id === me.id ? old : { id: me.id, u: newId(), use, n }; store.set("draw", q);
+  R.style.setProperty("--c", "#8a78ff"); R.onclick = null; R.innerHTML = `<div class="box"></div>`; R.hidden = false;
+  const [r] = await Promise.all([call({ a: "draw", use: q.use, n: q.n, u: q.u }), wait(1100)]);
+  if (!r.ok) { if (!r.net && !r.busy) store.set("draw", null); R.hidden = true; return toast(r.say); }
+  store.set("draw", null); const got = r.got, fresh = {}; const best = Math.max(...got.map(x => ITEMS[x[0]][2]));
+  R.style.setProperty("--c", GC(best)); await wait(best >= 2 ? 1300 : 600);
+  let i = 0;
+  const close = () => { R.hidden = true; paint(); news(); };
+  const sum = () => { R.onclick = null; R.innerHTML = `<div class="sum">${got.map(([k, d]) => itemCard(k, d ? "+" + d : "새것")).join("")}<button class="btn t">확인</button></div>`; R.querySelector(".btn").onclick = close; };
+  const next = () => {
+    if (i >= got.length) return got.length > 1 ? sum() : close();
+    const [k, d] = got[i++], [kd, nm, gr] = ITEMS[k]; R.style.setProperty("--c", GC(gr)); if (navigator.vibrate) navigator.vibrate(gr === 3 ? [60, 40, 160] : 30);
+    R.innerHTML = `<div class="ray"></div><div class="got g${gr}"><span class="tag">${GRADES[gr]}</span><img src="${pic(k)}" alt=""><b class="t">${nm}</b><p>${d ? `이미 있어 조각 ${d}개로 바뀌었습니다` : `${KINDS[kd]} 도감에 새로 들어왔습니다`}</p><p class="small">${got.length > 1 ? `${i} / ${got.length}, ` : ""}화면을 누르면 넘어갑니다</p></div><div class="fl"></div>${got.length > 1 ? `<button class="quiet skip">건너뛰기</button>` : ""}`;
+    const s = R.querySelector(".skip"); if (s) s.onclick = e => { e.stopPropagation(); sum(); };
+  };
+  next(); R.onclick = next;
+}
+
+/* ---------- 내 섬 ---------- */
+let guest = null, edit = null, sel = -1;
+const WID = { house: 30, deco: 19, mon: 15.5, skin: 11 }, BIG = { h_castle: 1.15, h_stage: 1.15, d_flower: .8, d_lamp: .5, d_statue: .7, d_bench: .85, m_whale: 1.15, d_palm: 1.05 };
+const land = (x, y) => { const dx = (x - 512) / 405, dy = (y - 482) / 215, r = Math.hypot(dx, dy); return r > 1 ? [512 + dx / r * 405, 482 + dy / r * 215] : [x, y]; };
+const spot = (k, x, y, f, i) => { const kd = ITEMS[k][0]; return `<img class="${kd} ${i === sel ? "sel" : ""}" data-i="${i}" src="${pic(k)}" alt="${ITEMS[k][1]}" draggable="false" style="left:${x / 10}%;top:${y / 10}%;width:${WID[kd] * (BIG[k] || 1) * (.72 + y / 1700)}%;z-index:${Math.round(y)};--f:${f ? -1 : 1};animation-delay:-${(x * 7 + y * 3) % 24 / 10}s">`; };
+function paintIsle() {
+  const v = guest || { name: me.name, isle: me.isle }, w = edit || v.isle, at = w.at || [500, 600];
+  $("v-isle").classList.toggle("edit", !!edit); $("iname").textContent = edit ? "꾸미는 중" : v.name + "의 섬";
+  html("spots", w.put.map((p, i) => ITEMS[p[0]] ? spot(p[0], p[1], p[2], p[3], i) : "").join("") + spot(w.skin, at[0], at[1], 0, "me"));
+  if (!edit) return html("ibar", guest ? `<div class="row"><button class="btn t" data-i="home">내 섬으로</button></div>` : `<div class="row"><button class="btn t" data-i="edit">꾸미기</button><button class="btn t blue" data-i="skin">모습 바꾸기</button></div>`);
+  const on = new Set(w.put.map(p => p[0])), left = Object.keys(me.g.own).filter(k => ITEMS[k] && ITEMS[k][0] !== "skin" && !on.has(k));
+  html("ibar", `${typeof sel === "number" && sel >= 0 ? `<div class="row"><button class="quiet" data-i="flip">좌우 뒤집기</button><button class="quiet" data-i="del">치우기</button></div>` : ""}<div class="tray">${left.length ? left.map(k => `<button data-add="${k}" aria-label="${ITEMS[k][1]} 놓기"><img src="${pic(k)}" alt=""></button>`).join("") : `<span class="small">${on.size ? "가진 것을 모두 놓았습니다." : "아직 놓을 것이 없습니다. 뽑기에서 상자를 열어 보십시오."}</span>`}</div><div class="row"><button class="quiet" data-i="cancel">취소</button><button class="btn t" data-i="save">저장</button></div>`);
+}
+$("ibar").onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if (d.add) { if (edit.put.length >= GACHA.place) return toast(`한 섬에는 ${GACHA.place}개까지 놓을 수 있습니다.`); const n = edit.put.length, [x, y] = land(512 + Math.cos(n * 2.4) * 230, 500 + Math.sin(n * 2.4) * 120); edit.put.push([d.add, x, y, 0]); sel = n; }
+  if (d.i === "home") { guest = null; } if (d.i === "edit") { edit = JSON.parse(JSON.stringify(me.isle)); sel = -1; }
+  if (d.i === "skin") { bseg = "skin"; return go("book"); }
+  if (d.i === "flip") edit.put[sel][3] ^= 1; if (d.i === "del") { edit.put.splice(sel, 1); sel = -1; } if (d.i === "cancel") { edit = null; sel = -1; }
+  if (d.i === "save") { if (!await busy(b, { a: "isle", ...edit })) return; edit = null; sel = -1; toast("섬을 저장했습니다."); }
+  paintIsle();
+};
+let drag = null;
+$("spots").addEventListener("pointerdown", e => {
+  const t = e.target.closest("img"); if (!edit || !t) return; const i = t.dataset.i; sel = i === "me" ? "me" : +i; paintIsle();
+  const el = $("spots").querySelector(`[data-i="${i}"]`), box = $("isle").getBoundingClientRect(), p = i === "me" ? (edit.at ||= [500, 600]) : edit.put[+i], o = i === "me" ? 0 : 1;
+  drag = { el, box, p, o, sx: p[o] - (e.clientX - box.left) / box.width * 1000, sy: p[o + 1] - (e.clientY - box.top) / box.height * 1000 }; $("spots").setPointerCapture(e.pointerId);
+});
+$("spots").addEventListener("pointermove", e => { if (!drag) return; const { el, box, p, o } = drag, [x, y] = land((e.clientX - box.left) / box.width * 1000 + drag.sx, (e.clientY - box.top) / box.height * 1000 + drag.sy); p[o] = Math.round(x); p[o + 1] = Math.round(y); el.style.left = x / 10 + "%"; el.style.top = y / 10 + "%"; el.style.zIndex = Math.round(y); });
+for (const n of ["pointerup", "pointercancel"]) $("spots").addEventListener(n, () => { if (drag) { drag = null; paintIsle(); } });
+
+/* ---------- 누르기 ---------- */
+$("nav").onclick = e => { const b = e.target.closest("button"); if (b) go(b.dataset.v); };
+$("parts").onclick = e => { const b = e.target.closest("button"); if (b) choose({ part: b.dataset.p }); };
+$("modes").onclick = e => { const b = e.target.closest("button"); if (b) choose({ mode: b.dataset.m }); };
+$("rseg").onclick = e => { const b = e.target.closest("button"); if (b) { rseg = b.dataset.r; paintRank(); tickUI(); } };
+$("bseg").onclick = e => { const b = e.target.closest("button"); if (b) { bseg = b.dataset.b; paintBook(); } };
+$("blist").onclick = e => { const b = e.target.closest("button"); if (b) detail(b.dataset.k); };
+$("dbtn").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) drawBox(b.dataset.use, +b.dataset.n); };
+$("rlist").onclick = async e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.who === me.id) return go("isle"); const r = await busy(b, { a: "visit", who: b.dataset.who }); if (r) { go("isle"); guest = r; paintIsle(); } };
+$("play").onclick = () => st === "play" ? a.pause() : play();
+$("back").onclick = () => { $("over").hidden = true; play(); };
+$("end").onclick = () => { if (!started) return toast("아직 듣기를 시작하지 않았습니다."); st = "done"; keepPos(); a.pause(); save(); send(); started = false; try { lock && lock.release(); } catch {} tickUI(); toast(`연습을 마쳤습니다. 오늘 들은 시간 ${span(S.listen)}`); };
+
+let tick = performance.now(), beat = 0;
+setInterval(() => {
+  const n = performance.now(), dt = Math.min(2, (n - tick) / 1000); tick = n; if (!me) return;
+  if (S.day !== dayOf(Date.now())) S = { ...fresh(), name: S.name, first: started ? Date.now() : 0 };
+  if (st === "play" && !a.paused) S.listen += dt;
+  tickUI(); beat++; if (started && beat % 8 === 0) { save(); send(); keepPos(); }
+  if (beat % 20 === 0) flush(); if (beat % 90 === 0 && !document.hidden) call({ a: "state" });
+}, 1000);
+
+/* ---------- 들어오기 ---------- */
+let names = [];
+const fail = m => { $("err").textContent = m || ""; $("err").hidden = !m; };
+function inside(r) {
+  if (S.name && S.name !== me.name) swap(me.name); S.name = me.name; save();
+  $("enter").hidden = true; $("app").hidden = false; go("play"); load(); flush(); if (S.awayFrom) { started = true; net = connectAll(() => send(), tickUI); comeBack(); }
+  if (!me.isle.put.length && me.isle.skin === "s_a" && !store.get("picked")) sheet(`<h2 class="t">내 모습 고르기</h2><p>섬과 랭킹에 나오는 나입니다. 나중에 뽑기로 더 얻을 수 있습니다.</p><div class="three">${["s_a", "s_b", "s_c"].map(k => `<button data-skin="${k}"><img src="${pic(k)}" alt=""><br>${ITEMS[k][1]}</button>`).join("")}</div>`);
+}
+$("nm").onchange = () => { const x = names.find(n => n[0] === $("nm").value), first = x && !x[2]; $("pin2w").hidden = !first; $("pinl").textContent = first ? "앞으로 쓸 비밀번호 숫자 4자리" : "비밀번호 숫자 4자리"; $("pin").value = $("pin2").value = ""; fail(); };
+$("f").onsubmit = async e => {
+  e.preventDefault(); const id = $("nm").value, pin = $("pin").value;
+  if (!id) return fail("이름을 고르십시오."); if (!/^\d{4}$/.test(pin)) return fail("비밀번호는 숫자 4자리입니다."); if (!$("pin2w").hidden && pin !== $("pin2").value) return fail("두 비밀번호가 다릅니다.");
+  fail(); $("go").disabled = true; $("go").textContent = "들어가는 중"; const r = await call({ a: "login", id, pin }); $("go").disabled = false; $("go").textContent = "들어가기";
+  if (!r.ok) return fail(r.say); ses = { id, tok: r.tok }; store.set("ses", ses); inside(r);
+};
+(async () => {
+  if (!K) return fail("QR 코드를 다시 찍어 들어오십시오.");
+  initSeal().then(send);
+  try { words = JSON.parse(new TextDecoder().decode(await unlock("words"))); store.set("k", K); showTime(); } catch (e) { return fail(e.message === "net" ? "불러오지 못했습니다. 화면을 새로 고치십시오." : "주소가 올바르지 않습니다. QR 코드를 다시 찍으십시오."); }
+  if (ses) { const r = await call({ a: "state" }); if (r.ok) return inside(r); if (r.net || r.busy) fail(r.say); }
+  const r = await call({ a: "names" }); if (!r.ok) return fail(r.say);
+  names = r.names; $("nm").innerHTML = `<option value="">이름 고르기</option>` + names.map(n => `<option value="${esc(n[0])}">${esc(n[1])}</option>`).join(""); $("go").disabled = false;
+})();

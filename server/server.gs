@@ -1,0 +1,185 @@
+/* 코러스 연습 집계 서버. 구글 시트가 저장소이고, 선생님은 시트에서 바로 보고 고칠 수 있다.
+   비밀번호를 잊은 학생은 '학생' 탭의 비밀번호 칸을 지우면 다음에 새로 정한다. */
+const HEAD = ["학번", "이름", "비밀번호", "위 화음", "주음", "아래 화음", "합계", "포인트", "수집", "섬", "구간별 횟수", "마지막 완곡", "최근 재생", "로그인 실패", "소식"];
+const PCOL = { up: 3, main: 4, down: 5 };
+const P_ = () => PropertiesService.getScriptProperties();
+const sha_ = s => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8).map(b => ((b + 256) % 256).toString(16).padStart(2, "0")).join("");
+const J_ = (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } };
+const no_ = m => { throw { say: m }; };
+
+function 처음설정() {
+  if (P_().getProperty("SHEET")) return;
+  const ss = SpreadsheetApp.create("코러스 연습 기록");
+  const s = ss.getSheets()[0]; s.setName("학생");
+  s.getRange(1, 1, 500, HEAD.length).setNumberFormat("@"); s.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight("bold"); s.setFrozenRows(1);
+  [["포인트 내역", ["시각", "학번", "이름", "내용", "포인트", "잔액"]], ["재생 기록", ["끝난 시각", "학번", "이름", "파트", "모드"]], ["순위 기록", ["구간", "등수", "학번", "이름", "횟수", "받은 포인트"]]].forEach(([n, h]) => {
+    const t = ss.insertSheet(n); t.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight("bold"); t.setFrozenRows(1);
+  });
+  P_().setProperties({ SHEET: ss.getId(), KEY: Utilities.getUuid() + Utilities.getUuid(), SETTLED: String(Date.now()) });
+}
+
+function open_() {
+  const ss = SpreadsheetApp.openById(P_().getProperty("SHEET")), s = ss.getSheetByName("학생");
+  const v = s.getDataRange().getValues().slice(1), dirty = {};
+  const rows = v.map((r, i) => ({ i, r: r.map(String) })).filter(x => x.r[0]);
+  const d = { ss, s, rows, log: { "포인트 내역": [], "재생 기록": [], "순위 기록": [] } };
+  d.find = id => rows.find(x => x.r[0] === String(id));
+  d.touch = x => { dirty[x.i] = x; };
+  d.clean = () => !Object.keys(dirty).length;
+  d.forget = () => Object.keys(dirty).forEach(i => delete dirty[i]);
+  d.flush = () => {
+    Object.values(dirty).forEach(x => { x.r[6] = String(total_(x)); s.getRange(x.i + 2, 1, 1, HEAD.length).setValues([x.r]); });
+    Object.keys(d.log).forEach(n => { const a = d.log[n]; if (a.length) { const t = ss.getSheetByName(n); t.getRange(t.getLastRow() + 1, 1, a.length, a[0].length).setValues(a); } });
+    SpreadsheetApp.flush();
+  };
+  return d;
+}
+const total_ = x => (+x.r[3] || 0) + (+x.r[4] || 0) + (+x.r[5] || 0);
+const wins_ = x => J_(x.r[10], {});
+// 그 구간이 끝난 때의 누적. 밤 12시 뒤에 들은 곡이 전날 순위에 섞이지 않게 뺀다
+const totalAt_ = (x, k) => { const w = wins_(x); return total_(x) - Object.keys(w).reduce((n, j) => n + (j > k ? w[j] : 0), 0); };
+const stamp_ = t => kd(t).toISOString().slice(0, 19).replace("T", " ");
+function pay_(d, x, p, why, now, news) {
+  x.r[7] = String((+x.r[7] || 0) + p);
+  if (news) x.r[14] = JSON.stringify(J_(x.r[14], []).concat({ t: now, w: why, p }).slice(-8));
+  d.log["포인트 내역"].push([stamp_(now), x.r[0], x.r[1], why, p, +x.r[7]]); d.touch(x);
+}
+
+// 끝난 구간의 순위 포인트를 준다. 누가 들어올 때마다 확인하므로 따로 켜 둘 것이 없다
+function settle_(d, now) {
+  const last = +P_().getProperty("SETTLED"); let done = last;
+  for (let b = winStart(last) + 216e5; b <= now - RULE.grace; b += 216e5) {
+    const t = b - 1; done = b;
+    if (b > last && counted(t)) {
+      const k = winKey(t);
+      ranked(d.rows, x => wins_(x)[k] || 0).forEach(o => { const p = RULE.win[o.r - 1] || 0; if (p) pay_(d, o.x, p, `${winName(k)} ${o.r}등`, now, true); d.log["순위 기록"].push([winName(k), o.r, o.x.r[0], o.x.r[1], o.n, p]); });
+      if (block(t) === 3) {
+        const day = `${kd(t).getUTCMonth() + 1}월 ${kd(t).getUTCDate()}일 누적`;
+        ranked(d.rows, x => totalAt_(x, k)).forEach(o => { const p = RULE.daily[o.r - 1] || 0; if (p) pay_(d, o.x, p, `${day} ${o.r}등`, now, true); d.log["순위 기록"].push([b >= RULE.end ? "최종 순위" : day, o.r, o.x.r[0], o.x.r[1], o.n, p]); });
+      }
+    }
+  }
+  return done === last ? 0 : done;
+}
+
+function view_(d, me, now) {
+  const k = winKey(now);
+  const all = d.rows.map(x => ({ id: x.r[0], name: x.r[1], up: +x.r[3] || 0, main: +x.r[4] || 0, down: +x.r[5] || 0, win: wins_(x)[k] || 0, skin: J_(x.r[9], {}).skin || "s_a", kinds: Object.keys(J_(x.r[8], {}).own || {}).length, on: !!x.r[2] }));
+  const o = { ok: 1, now, all };
+  if (me) o.me = { id: me.r[0], name: me.r[1], point: +me.r[7] || 0, g: bag_(me), box: boxes_(me), day: dayCount(wins_(me), k.slice(0, 10)), isle: isle_(me), news: J_(me.r[14], []) };
+  return o;
+}
+const bag_ = x => Object.assign(G0(), J_(x.r[8], {}));
+const boxes_ = x => { const g = bag_(x); return Math.max(0, boxesEarned(total_(x), g.own, wins_(x)) - g.opened); };
+const isle_ = x => Object.assign({ skin: "s_a", put: [] }, J_(x.r[9], {}));
+const token_ = x => sha_(P_().getProperty("KEY") + x.r[0] + x.r[2]);
+const pin_ = (x, pin) => sha_(P_().getProperty("KEY") + "pin" + x.r[0] + pin).slice(0, 24);
+
+const DO = {
+  login(d, q, now) {
+    const x = d.find(q.id); if (!x) no_("명단에 없는 학생입니다.");
+    if (!/^\d{4}$/.test(q.pin || "")) no_("비밀번호는 숫자 4자리입니다.");
+    const f = J_(x.r[13], { n: 0, t: 0 });
+    if (f.n >= 5 && now - f.t < 6e5) no_("비밀번호를 5번 틀렸습니다. 10분 뒤에 다시 시도하십시오.");
+    if (!x.r[2]) { x.r[2] = pin_(x, q.pin); x.r[13] = ""; d.touch(x); }
+    else if (x.r[2] !== pin_(x, q.pin)) { x.r[13] = JSON.stringify({ n: now - f.t < 6e5 ? f.n + 1 : 1, t: now }); d.touch(x); return { ok: 0, say: "비밀번호가 다릅니다. 잊었으면 선생님께 초기화를 요청하십시오." }; }
+    else if (x.r[13]) { x.r[13] = ""; d.touch(x); }
+    return Object.assign(view_(d, x, now), { tok: token_(x) });
+  },
+  state(d, q, now, x) { return view_(d, x, now); },
+  // plays: [{u: 고유번호, part, mode, ago: 끝난 뒤 지난 ms}]
+  plays(d, q, now, x) {
+    const res = [], seen = J_(x.r[12], []), w = wins_(x); let last = +x.r[11] || 0;
+    (q.plays || []).slice(0, 20).map(p => ({ u: String(p.u).slice(0, 24), part: p.part, mode: p.mode, t: now - Math.min(Math.max(+p.ago || 0, 0), 216e5) })).sort((a, b) => a.t - b.t).forEach(p => {
+      if (seen.includes(p.u)) return res.push([p.u, "ok"]);
+      if (!has(PCOL, p.part) || !COUNTED.includes(p.mode)) return res.push([p.u, "bad"]);
+      if (!counted(p.t)) return res.push([p.u, p.t >= RULE.end ? "end" : p.t < RULE.start ? "early" : "night"]);
+      if (p.t - last < RULE.minGap * 1000) return res.push([p.u, "dup"]);
+      last = p.t; seen.push(p.u); const c = PCOL[p.part], k = winKey(p.t);
+      x.r[c] = String((+x.r[c] || 0) + 1); w[k] = (w[k] || 0) + 1;
+      pay_(d, x, RULE.perPlay, `${PARTS[p.part]} 완곡`, now, false);
+      d.log["재생 기록"].push([stamp_(p.t), x.r[0], x.r[1], PARTS[p.part], MODES[p.mode]]); res.push([p.u, "ok"]);
+    });
+    if (res.some(r => r[1] === "ok")) {
+      x.r[11] = String(last); x.r[12] = JSON.stringify(seen.slice(-80));
+      const keys = Object.keys(w).sort().slice(-30); x.r[10] = JSON.stringify(Object.fromEntries(keys.map(k => [k, w[k]]))); d.touch(x);
+    }
+    return Object.assign(view_(d, x, now), { res });
+  },
+  // use: "box"는 모은 상자, "point"는 포인트. 같은 u로 다시 오면 같은 결과를 돌려준다
+  draw(d, q, now, x) {
+    const g = bag_(x), n = q.use === "box" ? Math.min(10, Math.max(1, Math.floor(+q.n) || 1)) : q.n === 10 ? 10 : 1, u = String(q.u || "").slice(0, 24); if (!u) no_("잘못된 요청입니다.");
+    if (g.last && g.last.u === u) return Object.assign(view_(d, x, now), { got: g.last.got });
+    if (q.use === "box") { if (boxes_(x) < n) no_("상자가 모자랍니다."); g.opened += n; }
+    else { const c = n === 10 ? GACHA.cost10 : GACHA.cost; if ((+x.r[7] || 0) < c) no_("포인트가 모자랍니다."); pay_(d, x, -c, `뽑기 ${n}번`, now, false); }
+    const got = [];
+    for (let i = 0; i < n; i++) {
+      g.pity++; let v = Math.random() * 100, k = 0;
+      if (g.pity >= GACHA.pity) k = 3; else while (k < 3 && v >= GACHA.odds[k]) v -= GACHA.odds[k++];
+      if (k === 3) g.pity = 0;
+      const p = pool(k), id = p[Math.floor(Math.random() * p.length)], dup = g.own[id] ? GACHA.dup[k] : 0;
+      g.own[id] = (g.own[id] || 0) + 1; g.shard += dup; got.push([id, dup]);
+    }
+    g.last = { u, got }; x.r[8] = JSON.stringify(g); d.touch(x);
+    return Object.assign(view_(d, x, now), { got });
+  },
+  // 조각으로 원하는 것을 골라 산다
+  pick(d, q, now, x) {
+    const it = itemOf(q.item), g = bag_(x); if (!it || it[2] < 0) no_("없는 아이템입니다.");
+    if (!g.own[q.item]) { const c = GACHA.price[it[2]]; if (g.shard < c) no_("조각이 모자랍니다."); g.shard -= c; g.own[q.item] = 1; x.r[8] = JSON.stringify(g); d.touch(x); }
+    return view_(d, x, now);
+  },
+  // put: [[아이템, 가로 0~1000, 세로 0~1000, 좌우 뒤집기 0|1]]
+  isle(d, q, now, x) {
+    const g = bag_(x), mine = k => { const t = itemOf(k); return t && (t[2] < 0 || g.own[k]); }, seen = {}, c = v => Math.min(1000, Math.max(0, Math.round(+v) || 0));
+    const put = (Array.isArray(q.put) ? q.put : []).filter(p => Array.isArray(p) && mine(p[0]) && ITEMS[p[0]][0] !== "skin" && !seen[p[0]] && (seen[p[0]] = 1)).slice(0, GACHA.place).map(p => [p[0], c(p[1]), c(p[2]), p[3] ? 1 : 0]);
+    const old = isle_(x), skin = mine(q.skin) && ITEMS[q.skin][0] === "skin" ? q.skin : old.skin;
+    x.r[9] = JSON.stringify({ skin, put, at: [c((q.at || [])[0] ?? 500), c((q.at || [])[1] ?? 600)] }); d.touch(x); return view_(d, x, now);
+  },
+  visit(d, q, now, x) { const y = d.find(q.who); if (!y) no_("명단에 없는 학생입니다."); return { ok: 1, name: y.r[1], isle: isle_(y) }; }
+};
+const ADMIN = {
+  view(d, q, now) { const v = view_(d, null, now); v.all.forEach(a => { a.point = +d.find(a.id).r[7] || 0; }); v.sheet = d.ss.getUrl(); return v; },
+  resetpin(d, q, now) { const x = d.find(q.id); if (!x) no_("명단에 없는 학생입니다."); x.r[2] = ""; x.r[13] = ""; d.touch(x); return ADMIN.view(d, q, now); },
+  give(d, q, now) { const x = d.find(q.id), p = Math.round(+q.point); if (!x || !p || Math.abs(p) > 5000) no_("학생과 포인트를 확인하십시오."); pay_(d, x, Math.max(p, -(+x.r[7] || 0)), "선생님이 조정", now, true); return ADMIN.view(d, q, now); },
+  // 명단에 없는 줄은 지우고 새 학생은 더한다. 남는 학생의 기록은 그대로 둔다
+  roster(d, q) {
+    const keep = {}; d.rows.forEach(x => { keep[x.r[0]] = x.r; });
+    const rows = q.list.map(([id, name]) => { const r = keep[id] || HEAD.map(() => ""); r[0] = String(id); r[1] = String(name); return r; });
+    if (d.s.getLastRow() > 1) d.s.getRange(2, 1, d.s.getLastRow() - 1, HEAD.length).clearContent();
+    d.s.getRange(2, 1, rows.length, HEAD.length).setValues(rows); d.forget(); SpreadsheetApp.flush(); return { ok: 1, count: rows.length };
+  }
+};
+
+function handle_(q) {
+  const pr = P_(), now = Date.now();
+  if (q.a === "setup") {   // 처음 한 번만 받는다
+    if (pr.getProperty("ADMIN") || !/^[0-9a-f]{64}$/.test(q.admin || "") || !/^[0-9a-f]{64}$/.test(q.cls || "")) no_("이미 설정되어 있습니다.");
+    pr.setProperties({ ADMIN: sha_(q.admin), CLS: sha_(q.cls) }); return { ok: 1 };
+  }
+  const adm = q.a && q.a.indexOf("t_") === 0;
+  if (adm ? sha_(String(q.admin)) !== pr.getProperty("ADMIN") : sha_(String(q.c)) !== pr.getProperty("CLS")) no_("QR 코드를 다시 찍어 들어오십시오.");
+  // 읽기만 하는 요청은 줄을 서지 않는다. 쓸 것이 생기면(첫 로그인 등) 아래에서 처음부터 다시 한다
+  const due = winStart(+pr.getProperty("SETTLED")) + 216e5 <= now - RULE.grace;
+  if (!due && ["names", "login", "state", "visit", "t_view"].includes(q.a)) { const d = open_(), r = run_(d, q, now, adm); if (d.clean()) return r; }
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) return { ok: 0, busy: 1, say: "접속이 몰렸습니다. 잠시 뒤 다시 시도하십시오." };
+  try {
+    const d = open_(), done = settle_(d, now), r = run_(d, q, now, adm);
+    d.flush(); if (done) pr.setProperty("SETTLED", String(done));
+    return r;
+  } finally { lock.releaseLock(); }
+}
+function run_(d, q, now, adm) {
+  if (adm) { const f = has(ADMIN, q.a.slice(2)) && ADMIN[q.a.slice(2)]; if (!f) no_("잘못된 요청입니다."); return f(d, q, now); }
+  if (q.a === "names") return { ok: 1, now, names: d.rows.map(x => [x.r[0], x.r[1], !!x.r[2]]) };
+  if (q.a === "login") return DO.login(d, q, now);
+  const x = d.find(q.id), f = has(DO, q.a) && DO[q.a];
+  if (!f) no_("잘못된 요청입니다.");
+  if (!x || !x.r[2] || token_(x) !== q.tok) return { ok: 0, out: 1, say: "다시 로그인하십시오." };
+  return f(d, q, now, x);
+}
+function doPost(e) {
+  let r; try { r = handle_(JSON.parse(e.postData.contents)); } catch (x) { r = { ok: 0, say: x && x.say || "처리하지 못했습니다. 잠시 뒤 다시 시도하십시오." }; if (!(x && x.say)) console.error(x && x.stack || x); }
+  return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
+}
+function doGet() { return ContentService.createTextOutput("동작 중입니다."); }

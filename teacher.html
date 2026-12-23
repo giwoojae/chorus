@@ -22,12 +22,20 @@ summary::-webkit-details-marker{display:none}
 .nm{font-size:19px;font-weight:700}.st{font-weight:700;font-variant-numeric:tabular-nums}
 .play .st{color:var(--main)}.lost .st,.pause .st{color:var(--warn)}.done .st{color:var(--sub)}
 summary .sub{grid-column:1/-1}ol{margin:0;padding:0 16px 14px 36px;font-size:15px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}.seg .on{background:var(--main);border-color:var(--main);color:#fff}
+.wrap{overflow-x:auto;margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:12px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}th,td{padding:9px 8px;text-align:right;border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--sub)}th:nth-child(2),td:nth-child(2){text-align:left}tr[data-id]{cursor:pointer}tr[data-id]:focus-visible{outline:3px solid var(--main);outline-offset:-3px}tr.sel{background:#e2efe7}td b{font-size:17px}
+#edit{position:sticky;bottom:12px;margin-top:12px;background:#fff;border:2px solid var(--main);border-radius:14px;padding:14px;display:grid;gap:10px}#edit .row{display:flex;gap:8px;flex-wrap:wrap}#edit input{font:inherit;width:110px;min-height:44px;border:1px solid #9fafa3;border-radius:10px;padding:0 12px}a{color:var(--main);font-weight:600}
 </style></head><body><main>
 <header><div><h1>코러스 연습 현황</h1><p class="sub" id="net" role="status">연결하는 중입니다.</p></div><button id="reset">새로 시작</button></header>
+<div class="seg"><button id="tab1" class="on">실시간 이탈</button><button id="tab2">횟수와 포인트</button></div><section id="live">
 <div class="sum"><div><b id="c1">0</b>듣는 중</div><div class="bad"><b id="c2">0</b>이탈 중</div><div><b id="c3">0</b>그 밖</div></div>
-<p class="sub" id="empty">아직 들어온 학생이 없습니다.</p><ul id="list"></ul>
+<p class="sub" id="empty">아직 들어온 학생이 없습니다.</p><ul id="list"></ul></section>
+<section id="stat" hidden><p class="sub" id="sinfo" role="status" style="margin-top:14px">불러오는 중입니다.</p>
+<div class="wrap"><table><thead><tr><th>등수</th><th>이름</th><th>합계</th><th>포인트</th><th>이번 구간</th><th>위</th><th>주음</th><th>아래</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div id="edit" hidden><b id="ename"></b><div class="row"><input id="pt" type="number" step="10" placeholder="포인트" aria-label="더하거나 뺄 포인트"><button id="give">포인트 더하기</button><button id="pinr">비밀번호 초기화</button></div><p class="sub">빼려면 앞에 -를 붙이십시오. 초기화하면 학생이 다음에 들어올 때 새 비밀번호를 정합니다.</p></div>
+<p class="sub" style="margin-top:12px">학생을 누르면 포인트를 조정할 수 있습니다. <a id="gs" target="_blank" rel="noopener" hidden>구글 시트에서 전체 기록 보기</a></p></section>
 </main>
-<script src="mqtt.min.js"></script><script src="config.js"></script><script src="core.js"></script>
+<script src="mqtt.min.js"></script><script src="config.js?v=3"></script><script src="core.js?v=3"></script><script src="rules.js?v=3"></script>
 <script>
 const $ = id => document.getElementById(id), LOST = 25000, rows = new Map(), open = new Set(), keys = new Map();
 const R = store.get("reset") || { at: 0, base: {} };
@@ -77,11 +85,31 @@ $("reset").onclick = () => {
   R.at = Date.now(); R.base = {}; for (const [id, m] of rows) R.base[id] = { listen: m.listen, loops: m.loops, n: m.n, out: m.out };
   store.set("reset", R); draw();
 };
+/* 횟수와 포인트: 구글 시트 서버에서 읽는다 */
+let adm = "", pick = "", timer = 0;
+const tot = x => x.up + x.main + x.down;
+async function ask(q) {
+  try { const r = await (await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ admin: adm, ...q }) })).json(); if (r.ok) table(r); else $("sinfo").textContent = r.say; return r.ok; }
+  catch { $("sinfo").textContent = "연결되지 않았습니다. 인터넷을 확인하십시오."; }
+}
+function table(r) {
+  const rk = ranked(r.all, tot), v = [...rk, ...r.all.filter(x => !tot(x)).map(x => ({ x, r: "-" }))], part = k => r.all.reduce((n, x) => n + x[k], 0);
+  $("sinfo").textContent = `위 화음 ${part("up")}번, 주음 ${part("main")}번, 아래 화음 ${part("down")}번. 들어온 학생 ${r.all.filter(x => x.on).length}명, 전체 ${r.all.length}명`;
+  $("tb").innerHTML = v.map(o => `<tr tabindex="0" data-id="${esc(o.x.id)}" class="${o.x.id === pick ? "sel" : ""}"><td>${o.r}</td><td><b>${esc(o.x.name)}</b>${o.x.on ? "" : " <span class=sub>아직 안 들어옴</span>"}</td><td><b>${tot(o.x)}</b></td><td>${o.x.point}</td><td>${o.x.win}</td><td>${o.x.up}</td><td>${o.x.main}</td><td>${o.x.down}</td></tr>`).join("");
+  $("gs").href = r.sheet; $("gs").hidden = false;
+}
+const choose = e => { const t = e.target.closest("tr"); if (!t) return; pick = t.dataset.id; for (const x of $("tb").children) x.className = x === t ? "sel" : ""; $("ename").textContent = t.querySelector("b").textContent; $("edit").hidden = false; };
+$("tb").onclick = choose; $("tb").onkeydown = e => { if (e.key === "Enter") choose(e); };
+async function act(b, q, ok) { b.disabled = true; if (await ask(q)) { const t = b.textContent; b.textContent = ok; setTimeout(() => b.textContent = t, 1800); } b.disabled = false; }
+$("give").onclick = () => { const p = Math.round(+$("pt").value); if (p) act($("give"), { a: "t_give", id: pick, point: p }, "반영했습니다").then(() => $("pt").value = ""); };
+$("pinr").onclick = () => act($("pinr"), { a: "t_resetpin", id: pick }, "초기화했습니다");
+const tab = n => { $("tab1").className = n ? "" : "on"; $("tab2").className = n ? "on" : ""; $("live").hidden = !!n; $("stat").hidden = !n; $("reset").hidden = !!n; clearInterval(timer); if (n) { ask({ a: "t_view" }); timer = setInterval(() => document.hidden || ask({ a: "t_view" }), 60000); } };
+$("tab1").onclick = () => tab(0); $("tab2").onclick = () => tab(1);
 (async () => {
   const d = new URLSearchParams(location.hash.slice(1)).get("p") || store.get("p");
   try { priv = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: CFG.x, y: CFG.y, d }, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]); }
   catch { $("net").textContent = "교사용 주소로 다시 들어오십시오."; return; }
-  store.set("p", d);
+  store.set("p", d); adm = await hex("admin" + d);
   if (dayOf(R.at) !== dayOf(Date.now())) { R.at = 0; R.base = {}; }
   const show = () => $("net").textContent = net && net.on ? "실시간으로 연결되어 있습니다." : "연결이 끊겨 다시 연결하는 중입니다.";
   net = connectAll(c => c.subscribe(CFG.topic + "/+", { qos: 0 }), show);

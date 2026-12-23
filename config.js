@@ -1,1 +1,1 @@
-window.CFG={"topic":"chorus-SdBHhfj-7tDmQ3-2","x":"S7gasswALI7zjAPJ_NaNow0E-RbxrXstuj8YzL9R9dQ","y":"gMzX3ZnTK5JQxVFdDAxzPSXa2qhAHkejMVy4bXN71tM"};
+window.CFG={"topic":"chorus-SdBHhfj-7tDmQ3-2","x":"S7gasswALI7zjAPJ_NaNow0E-RbxrXstuj8YzL9R9dQ","y":"gMzX3ZnTK5JQxVFdDAxzPSXa2qhAHkejMVy4bXN71tM","api":"https://script.google.com/macros/s/AKfycbyqBRAKD-WRZdKC2QQ7Oqc-mBfpOUtBAiZ0PLfeBN50DNha21QS_CBH7siXTwbT4e_JfQ/exec"};

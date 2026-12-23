@@ -18,3 +18,6 @@ function connectAll(onConnect, onChange) {
   });
   return { list, get on() { return list.some(c => c.connected); } };
 }
+// 내 컴퓨터에서 시험할 때는 가짜 서버와 따로 둔 통로를 쓴다
+const DEV = location.hostname === "localhost", API = DEV ? "/api" : CFG.api; if (DEV) CFG.topic += "-dev";
+const hex = async s => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, "0")).join("");

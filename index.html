@@ -1,177 +1,45 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex,nofollow"><title>나로부터 시작되리 연습</title>
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#14123a"><title>나로부터 시작되리 연습</title>
 <link rel="icon" href="data:,">
-<style>
-:root{--bg:#eef2ec;--ink:#15261d;--sub:#55665c;--line:#cfd8d0;--main:#1c6546;--bad:#b3301d}
-*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;word-break:keep-all;-webkit-tap-highlight-color:transparent}
-main{min-height:100dvh;max-width:440px;margin:auto;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:22px}
-h1{font-size:26px;line-height:1.3;margin:0;letter-spacing:-.02em}
-p{margin:0}.sub{color:var(--sub);font-size:15px}
-button{font:inherit;border:0;border-radius:12px;min-height:52px;padding:0 20px;cursor:pointer;background:var(--main);color:#fff;font-weight:700}
-button:disabled{opacity:.5}button.quiet{background:none;color:var(--ink);border:1px solid #9fafa3;font-weight:600}
-:focus-visible{outline:3px solid #15261d;outline-offset:3px}
-label{font-weight:700;display:block;margin-bottom:8px}
-input{font:inherit;font-size:20px;width:100%;height:56px;padding:0 16px;border:1px solid #9fafa3;border-radius:12px;background:#fff;color:var(--ink)}
-form{display:grid;gap:14px}
-.err{color:var(--bad);font-weight:600}
-.ring{position:relative;width:min(68vw,270px);aspect-ratio:1;margin:auto}
-.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
-.ring circle{fill:none;stroke-width:7;stroke:var(--line)}
-#arc{stroke:var(--main);stroke-dasharray:100;stroke-dashoffset:100}
-#play{position:absolute;inset:11%;border-radius:50%;min-height:0;font-size:23px;padding:0}
-.time{text-align:center;font-variant-numeric:tabular-nums}
-dl{display:grid;grid-template-columns:repeat(3,1fr);margin:0;border-block:1px solid var(--line);padding:14px 0;text-align:center}
-dt{font-size:14px;color:var(--sub)}dd{margin:0;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
-dd.bad{color:var(--bad)}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-#over{position:fixed;inset:0;background:var(--bad);color:#fff;display:grid;place-items:center;padding:28px;text-align:center}
-#over div{display:grid;gap:18px;max-width:380px}#over h2{font-size:30px;line-height:1.3;margin:0}
-#over button{background:#fff;color:var(--bad)}
-</style></head><body>
-<main>
- <header><h1>나로부터 시작되리</h1><p class="sub" id="who">반주와 함께 듣기</p></header>
- <section id="enter">
-  <form id="f">
-   <div><label for="nm">이름</label><input id="nm" maxlength="10" autocomplete="off" enterkeyhint="go"></div>
-   <p class="err" id="err" role="alert" hidden></p>
-   <button id="go" disabled>음원 불러오는 중</button>
-  </form>
-  <p class="sub" style="margin-top:20px">듣는 동안 이 화면을 켜 두십시오. 다른 앱이나 다른 탭으로 옮기거나 화면을 끄면 노래가 멈추고, 이름과 함께 이탈 횟수와 시간이 선생님 화면에 표시됩니다.</p>
- </section>
- <section id="player" hidden style="display:flex;flex-direction:column;gap:22px;flex:1">
-  <div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/><circle id="arc" cx="50" cy="50" r="46" pathLength="100"/></svg><button id="play">잠시 멈추기</button></div>
-  <p class="time" id="time">0:00</p>
-  <dl><div><dt>들은 시간</dt><dd id="s1">0초</dd></div><div><dt>끝까지 들은 횟수</dt><dd id="s2">0번</dd></div><div><dt>이탈</dt><dd id="s3">0번</dd></div></dl>
-  <p class="sub" id="net" role="status"></p>
-  <div class="row"><button class="quiet" id="again">처음부터 듣기</button><button class="quiet" id="end">연습 마치기</button></div>
- </section>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="app.css?v=3">
+</head><body>
+<main id="enter">
+ <h1 class="t">나로부터<br>시작되리</h1>
+ <p>많이 들을수록 섬이 커집니다. 이름을 고르고 들어오십시오.</p>
+ <form id="f">
+  <label for="nm">이름</label><select id="nm"><option value="">불러오는 중</option></select>
+  <label for="pin" id="pinl">비밀번호 숫자 4자리</label><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
+  <div id="pin2w" hidden><label for="pin2">한 번 더 입력</label><input id="pin2" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+  <p class="err" id="err" role="alert" hidden></p>
+  <button class="btn t" id="go" disabled>들어가기</button>
+ </form>
+ <p class="small">듣는 동안 이 화면을 켜 두십시오. 다른 앱이나 다른 탭으로 옮기거나 화면을 끄면 노래가 멈추고, 이름과 함께 이탈 횟수와 시간이 선생님 화면에 표시됩니다.</p>
 </main>
-<div id="over" role="alertdialog" aria-labelledby="ot" hidden><div><h2 id="ot"></h2><p id="od"></p><button id="back">이어 듣기</button></div></div>
+<div id="app" hidden>
+ <header><div class="pill" id="hname"></div><div class="pill num"><i class="coin"></i><span id="hpt">0</span></div></header>
+ <section id="v-play">
+  <div id="stage"><div id="win"></div><div id="band"></div></div>
+  <div id="ly" aria-live="off"><p id="l0"></p><p class="t" id="l1"></p><p id="l2"></p></div>
+  <div class="prog"><i id="arc"></i></div>
+  <div class="ctl"><span id="time" class="num">0:00</span><button class="btn t" id="play">듣기 시작</button><button class="quiet" id="end">마치기</button></div>
+  <p class="small mid" id="net" role="status"></p>
+  <div id="parts" role="group" aria-label="파트"></div>
+  <div id="modes" role="group" aria-label="듣는 방식"></div>
+  <div class="card"><div class="between"><span id="boxt"></span><b id="s3"></b></div><div class="bar"><i id="boxb"></i></div></div>
+ </section>
+ <section id="v-rank" hidden><h2 class="t">랭킹</h2><div class="seg" id="rseg"><button data-r="win">이번 구간</button><button data-r="tot">누적</button></div><p class="small" id="rinfo"></p><ol id="rlist"></ol></section>
+ <section id="v-draw" hidden><div id="chest"></div><div class="dcol"><h2 class="t">붐박스 뽑기</h2><p class="chip" id="pity"></p><div class="grow"></div><div id="dbtn"></div><div class="odds" id="odds"></div><p class="small mid" id="dnote"></p></div></section>
+ <section id="v-book" hidden><div class="between"><h2 class="t">도감</h2><div class="pill num"><i class="gem"></i><span id="shard">0</span></div></div><p class="small" id="binfo"></p><div class="seg" id="bseg"></div><div id="blist"></div></section>
+ <section id="v-isle" hidden><div id="isle"><div id="spots"></div></div><div id="ihead"><h2 class="t" id="iname"></h2></div><div id="ibar"></div></section>
+ <nav id="nav"><button data-v="play">듣기</button><button data-v="rank">랭킹</button><button data-v="draw">뽑기</button><button data-v="book">도감</button><button data-v="isle">내 섬</button></nav>
+</div>
+<div id="reveal" role="dialog" aria-modal="true" aria-label="뽑기 결과" hidden></div>
+<div id="sheet" role="dialog" aria-modal="true" hidden></div>
+<div id="over" role="alertdialog" aria-labelledby="ot" hidden><div><h2 class="t" id="ot"></h2><p id="od"></p><button class="btn t" id="back">이어 듣기</button></div></div>
+<div id="toast" role="status"></div>
 <audio id="a" loop playsinline></audio>
-<script src="mqtt.min.js"></script><script src="config.js"></script><script src="core.js"></script>
-<script>
-const $ = id => document.getElementById(id), a = $("a");
-const MIN_AWAY = 2;            // 이보다 짧은 이탈(초)은 세지 않음
-const BLUR_WAIT = 3000;        // 화면 분할 등으로 초점을 잃은 뒤 이탈로 보는 시간
-const fresh = () => ({ id: newId(), day: dayOf(Date.now()), name: "", first: 0, listen: 0, loops: 0, leaves: [], awayFrom: 0, why: "" });
-const newId = () => b64(crypto.getRandomValues(new Uint8Array(9)));
-// 이름마다 기록과 번호를 따로 둔다: 이름을 바꿔 들어와도 앞 이름의 이탈 기록이 남는다
-let S = store.get("me"); if (!S || S.day !== dayOf(Date.now()) || !S.id) S = { ...fresh(), name: S ? S.name : "" };
-let st = "ready", started = false, net = null, sealKey, ePub, lastT = 0, blurTimer = 0, lock = null, seq = 0;
-const save = () => store.set("me", S);
-function swap(nm) {
-  const today = dayOf(Date.now()), all = (store.get("others") || []).filter(o => o.day === today && o.name !== S.name);
-  if (S.name && S.first) all.push(S);
-  S = all.find(o => o.name === nm) || fresh();
-  store.set("others", all.filter(o => o !== S));
-}
-const fail = m => { $("err").textContent = m; $("err").hidden = false; };
-
-// 음원: 잠긴 파일을 받아 QR 주소에 든 열쇠로 푼다
-async function load() {
-  const k = new URLSearchParams(location.hash.slice(1)).get("k") || store.get("k");
-  if (!k) { $("go").textContent = "들을 수 없음"; return fail("QR 코드를 다시 찍어 들어오십시오."); }
-  try {
-    const r = await fetch("song.bin"); if (!r.ok) throw 0;
-    const total = +r.headers.get("content-length") || 0, rd = r.body.getReader(), parts = []; let n = 0;
-    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length;
-      if (total) $("go").textContent = `음원 불러오는 중 ${Math.min(99, Math.round(n / total * 100))}%`; }
-    const buf = await new Blob(parts).arrayBuffer();
-    let plain;
-    try { const key = await crypto.subtle.importKey("raw", unb64(k), "AES-GCM", false, ["decrypt"]);
-      plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12)); }
-    catch { $("go").textContent = "들을 수 없음"; return fail("주소가 올바르지 않습니다. QR 코드를 다시 찍으십시오."); }
-    store.set("k", k); a.src = URL.createObjectURL(new Blob([plain], { type: "audio/mpeg" }));
-    $("go").textContent = "듣기 시작"; $("go").disabled = false;
-  } catch { $("go").textContent = "불러오지 못함"; fail("음원을 불러오지 못했습니다. 인터넷 연결을 확인하고 화면을 새로 고치십시오."); }
-}
-
-// 기록은 교사용 열쇠로만 풀 수 있게 잠가서 보낸다
-async function initSeal() {
-  const T = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: CFG.x, y: CFG.y }, { name: "ECDH", namedCurve: "P-256" }, false, []);
-  const e = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
-  sealKey = await crypto.subtle.deriveKey({ name: "ECDH", public: T }, e.privateKey, { name: "AES-GCM", length: 128 }, false, ["encrypt"]);
-  ePub = b64(await crypto.subtle.exportKey("raw", e.publicKey));
-}
-async function send() {
-  if (!started || !net || !sealKey) return;
-  const my = ++seq, iv = crypto.getRandomValues(new Uint8Array(12));
-  const msg = { id: S.id, name: S.name, day: S.day, t: Date.now(), st, first: S.first, listen: Math.round(S.listen), loops: S.loops, leaves: S.leaves.slice(-60), n: S.leaves.length, out: S.leaves.reduce((x, l) => x + l[1], 0), from: S.awayFrom, why: S.why };
-  const c = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, sealKey, new TextEncoder().encode(JSON.stringify(msg)));
-  if (my !== seq) return;
-  const p = JSON.stringify({ e: ePub, i: b64(iv), c: b64(c) });
-  net.list.forEach(x => x.connected && x.publish(CFG.topic + "/" + S.id, p, { retain: true, qos: 0 }));
-}
-function draw() {
-  $("s1").textContent = span(S.listen); $("s2").textContent = S.loops + "번"; $("s3").textContent = S.leaves.length + "번"; $("s3").className = S.leaves.length ? "bad" : "";
-  $("play").textContent = st === "play" ? "잠시 멈추기" : "이어 듣기";
-  $("net").textContent = net && net.on ? "선생님 화면에 연결되어 있습니다." : "선생님 화면에 연결하는 중입니다. 노래는 그대로 들을 수 있습니다.";
-}
-async function keepOn() { try { if (navigator.wakeLock && (!lock || lock.released)) lock = await navigator.wakeLock.request("screen"); } catch {} }
-async function play() {
-  try { await a.play(); } catch { st = "pause"; draw(); send(); return; }
-  keepOn();
-}
-function leave(why) {
-  if (!started || st === "done" || S.awayFrom) return;
-  S.awayFrom = Date.now(); S.why = why; st = "away"; save(); a.pause(); send();
-}
-function comeBack() {
-  if (!S.awayFrom) return;
-  const from = S.awayFrom, sec = Math.round((Date.now() - from) / 1000), why = S.why; S.awayFrom = 0; S.why = "";
-  st = "pause";
-  if (sec >= MIN_AWAY) {
-    S.leaves.push([from, sec, why]);
-    $("ot").textContent = `${S.leaves.length}번째 이탈이 기록되었습니다`;
-    $("od").textContent = `${span(sec)} 동안 연습 화면을 벗어났습니다. 선생님 화면에도 표시됩니다.`;
-    $("over").hidden = false; $("back").focus();
-  } else play();
-  save(); draw(); send();
-}
-a.addEventListener("playing", () => { if (S.awayFrom || document.hidden) return a.pause(); st = "play"; draw(); send(); });
-a.addEventListener("pause", () => { if (st === "play") { st = "pause"; draw(); send(); } });
-a.addEventListener("timeupdate", () => {
-  const d = a.duration || 1, t = a.currentTime;
-  if (lastT > d * .9 && t < d * .5) { S.loops++; save(); draw(); }
-  lastT = t; $("arc").style.strokeDashoffset = 100 - t / d * 100;
-  const f = x => Math.floor(x / 60) + ":" + String(Math.floor(x % 60)).padStart(2, "0"); $("time").textContent = f(t) + " / " + f(d);
-});
-document.addEventListener("visibilitychange", () => document.hidden ? leave("hide") : comeBack());
-addEventListener("pagehide", () => leave("hide"));
-addEventListener("pageshow", () => { if (started && !document.hidden) comeBack(); });
-addEventListener("blur", () => { clearTimeout(blurTimer); blurTimer = setTimeout(() => { if (!document.hidden && !document.hasFocus()) leave("blur"); }, BLUR_WAIT); });
-addEventListener("focus", () => { clearTimeout(blurTimer); if (S.awayFrom && started && !document.hidden) comeBack(); });
-addEventListener("pointerdown", () => { if (started && S.awayFrom && !document.hidden) comeBack(); });
-let tick = performance.now(), beat = 0;
-setInterval(() => {
-  const n = performance.now(), dt = Math.min(2, (n - tick) / 1000); tick = n;
-  if (!started) return;
-  if (S.day !== dayOf(Date.now())) { const nm = S.name; S = { ...fresh(), name: nm, first: Date.now() }; }
-  if (st === "play" && !a.paused) S.listen += dt;
-  draw(); if (++beat % 8 === 0) { save(); send(); }
-}, 1000);
-
-$("nm").value = S.name;
-$("f").onsubmit = e => {
-  e.preventDefault(); const nm = $("nm").value.replace(/\s+/g, "");
-  if (nm.length < 2) return fail("이름을 두 글자 이상 쓰십시오.");
-  if (S.name && S.name !== nm) swap(nm);
-  S.name = nm; S.first = S.first || Date.now(); started = true; $("nm").blur();
-  $("who").textContent = nm + ", 반주와 함께 듣기"; $("enter").hidden = true; $("player").hidden = false; $("err").hidden = true;
-  if (!net) net = connectAll(() => send(), draw);
-  if (S.awayFrom) comeBack();       // 화면을 닫았다가 다시 들어온 경우
-  if ($("over").hidden) play();
-  save(); draw();
-};
-$("play").onclick = () => st === "play" ? a.pause() : play();
-$("back").onclick = () => { $("over").hidden = true; play(); };
-$("again").onclick = () => { lastT = 0; a.currentTime = 0; play(); };
-$("end").onclick = () => {
-  st = "done"; a.pause(); save(); send(); started = false; try { lock && lock.release(); } catch {}
-  $("player").hidden = true; $("enter").hidden = false; $("who").textContent = `연습을 마쳤습니다. 들은 시간 ${span(S.listen)}, 이탈 ${S.leaves.length}번`; $("go").textContent = "다시 듣기";
-};
-initSeal().then(send); load();
-</script></body></html>
+<script src="mqtt.min.js"></script><script src="config.js?v=3"></script><script src="core.js?v=3"></script><script src="rules.js?v=3"></script><script src="app.js?v=3"></script>
+</body></html>
