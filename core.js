@@ -1,0 +1,20 @@
+// 학생 화면과 교사 화면이 함께 쓰는 통신·암호 부분
+const BROKERS = ["wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt"];
+const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+const dayOf = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const span = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}시간 ${m}분` : m ? `${m}분 ${s % 60}초` : `${s}초`; };
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem("chorus_" + k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem("chorus_" + k, JSON.stringify(v)); } catch {} }
+};
+function connectAll(onConnect, onChange) {
+  const list = BROKERS.map(url => {
+    const c = mqtt.connect(url, { clean: true, reconnectPeriod: 3000, connectTimeout: 8000, keepalive: 30 });
+    c.on("connect", () => { onConnect(c); onChange && onChange(); });
+    c.on("close", () => onChange && onChange());
+    c.on("error", () => {});
+    return c;
+  });
+  return { list, get on() { return list.some(c => c.connected); } };
+}

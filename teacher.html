@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>코러스 연습 현황</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--ink:#15261d;--sub:#55665c;--line:#d5ddd6;--main:#1c6546;--bad:#b3301d;--warn:#855600}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#eef2ec;color:var(--ink);font:16px/1.5 system-ui,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;word-break:keep-all}
+main{max-width:760px;margin:auto;padding:20px 16px 40px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}h1{font-size:22px;margin:0}
+p{margin:0}.sub{color:var(--sub);font-size:14px}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #9fafa3;background:none;color:var(--ink);cursor:pointer}
+button.sure{background:var(--bad);color:#fff;border-color:var(--bad)}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);margin:16px 0;border-block:1px solid var(--line);padding:12px 0;text-align:center}
+.sum b{display:block;font-size:30px;line-height:1.2;font-variant-numeric:tabular-nums}.sum .bad{color:var(--bad)}
+ul{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+details{background:#fff;border-radius:12px;border:1px solid var(--line)}
+details.away{background:var(--bad);border-color:var(--bad);color:#fff}details.away .sub{color:#fff}
+summary{list-style:none;padding:12px 16px;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:baseline}
+summary::-webkit-details-marker{display:none}
+.nm{font-size:19px;font-weight:700}.st{font-weight:700;font-variant-numeric:tabular-nums}
+.play .st{color:var(--main)}.lost .st,.pause .st{color:var(--warn)}.done .st{color:var(--sub)}
+summary .sub{grid-column:1/-1}ol{margin:0;padding:0 16px 14px 36px;font-size:15px}
+</style></head><body><main>
+<header><div><h1>코러스 연습 현황</h1><p class="sub" id="net" role="status">연결하는 중입니다.</p></div><button id="reset">새로 시작</button></header>
+<div class="sum"><div><b id="c1">0</b>듣는 중</div><div class="bad"><b id="c2">0</b>이탈 중</div><div><b id="c3">0</b>그 밖</div></div>
+<p class="sub" id="empty">아직 들어온 학생이 없습니다.</p><ul id="list"></ul>
+</main>
+<script src="mqtt.min.js"></script><script src="config.js"></script><script src="core.js"></script>
+<script>
+const $ = id => document.getElementById(id), LOST = 25000, rows = new Map(), open = new Set(), keys = new Map();
+const R = store.get("reset") || { at: 0, base: {} };
+let priv, net, armed = 0;
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const hm = t => new Date(t).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit", second: "2-digit" });
+async function unseal(p) {
+  const m = JSON.parse(p);
+  if (!keys.has(m.e)) {
+    const pub = await crypto.subtle.importKey("raw", unb64(m.e), { name: "ECDH", namedCurve: "P-256" }, false, []);
+    keys.set(m.e, await crypto.subtle.deriveKey({ name: "ECDH", public: pub }, priv, { name: "AES-GCM", length: 128 }, false, ["decrypt"]));
+  }
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(m.i) }, keys.get(m.e), unb64(m.c))));
+}
+async function got(topic, payload, packet, c) {
+  if (!payload.length) return;
+  try {
+    const m = await unseal(payload.toString()), id = topic.split("/")[1]; if (m.id !== id) return;
+    if (m.day !== dayOf(Date.now())) return c.publish(topic, "", { retain: true });   // 지난 날 기록 정리
+    const o = rows.get(id); if (o && o.t >= m.t) return;
+    m.seen = packet.retain ? Math.min(m.t, Date.now()) : Date.now(); rows.set(id, m); draw();
+  } catch {}
+}
+function draw() {
+  const now = Date.now(), v = [];
+  for (const [id, m] of rows) {
+    if (m.t <= R.at || m.day !== dayOf(now)) continue;
+    const b = R.base[id] || { listen: 0, loops: 0, n: 0, out: 0 };
+    // 새로 시작을 누를 때 벗어나 있던 이탈은 돌아온 뒤 새 기록으로 센다
+    const k = m.st === "away" ? "away" : m.st === "done" ? "done" : now - m.seen > LOST ? "lost" : m.st === "play" ? "play" : "pause";
+    v.push({ id, m, k, listen: Math.max(0, m.listen - b.listen), loops: Math.max(0, m.loops - b.loops), n: Math.max(0, m.n - b.n), out: Math.max(0, m.out - b.out), log: m.leaves.filter(l => l[0] + l[1] * 1000 > R.at) });
+  }
+  const ord = { away: 0, lost: 1, pause: 2, play: 3, done: 4 };
+  v.sort((x, y) => ord[x.k] - ord[y.k] || x.m.name.localeCompare(y.m.name, "ko"));
+  $("c1").textContent = v.filter(x => x.k === "play").length; $("c2").textContent = v.filter(x => x.k === "away").length;
+  $("c3").textContent = v.filter(x => x.k !== "play" && x.k !== "away").length; $("empty").hidden = v.length > 0;
+  const word = { play: () => "듣는 중", pause: () => "멈춤", done: () => "연습 마침", away: m => "이탈 중 " + span((now - m.from) / 1000), lost: m => "연결 끊김 " + span((now - m.seen) / 1000) };
+  const html = v.map(x => `<li><details class="${x.k}" data-id="${esc(x.id)}"${open.has(x.id) ? " open" : ""}><summary><span class="nm">${esc(x.m.name)}</span><span class="st">${word[x.k](x.m)}</span><span class="sub">이탈 ${x.n}번, 합계 ${span(x.out)} / 들은 시간 ${span(x.listen)}, 끝까지 ${x.loops}번</span></summary>${x.log.length ? `<ol>${x.log.slice().reverse().map(l => `<li value="${1 + x.log.indexOf(l)}">${hm(l[0])}부터 ${span(l[1])} 동안 ${l[2] === "blur" ? "화면 분할이나 다른 창 사용" : "화면을 벗어남"}</li>`).join("")}</ol>` : `<p class="sub" style="padding:0 16px 14px">이탈 기록이 없습니다.</p>`}</details></li>`).join("");
+  if (html !== draw.last) { draw.last = html; const f = document.activeElement?.closest?.("details")?.dataset.id; $("list").innerHTML = html;
+    if (f) $("list").querySelector(`[data-id="${CSS.escape(f)}"] summary`)?.focus({ preventScroll: true }); }
+}
+$("list").addEventListener("click", e => { const s = e.target.closest("summary"); if (!s) return; e.preventDefault(); const i = s.parentNode.dataset.id; open.has(i) ? open.delete(i) : open.add(i); draw(); });
+$("reset").onclick = () => {
+  const b = $("reset");
+  if (!armed) { b.textContent = "한 번 더 누르면 0부터"; b.className = "sure"; armed = setTimeout(() => { armed = 0; b.textContent = "새로 시작"; b.className = ""; }, 4000); return; }
+  clearTimeout(armed); armed = 0; b.textContent = "새로 시작"; b.className = "";
+  R.at = Date.now(); R.base = {}; for (const [id, m] of rows) R.base[id] = { listen: m.listen, loops: m.loops, n: m.n, out: m.out };
+  store.set("reset", R); draw();
+};
+(async () => {
+  const d = new URLSearchParams(location.hash.slice(1)).get("p") || store.get("p");
+  try { priv = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: CFG.x, y: CFG.y, d }, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]); }
+  catch { $("net").textContent = "교사용 주소로 다시 들어오십시오."; return; }
+  store.set("p", d);
+  if (dayOf(R.at) !== dayOf(Date.now())) { R.at = 0; R.base = {}; }
+  const show = () => $("net").textContent = net && net.on ? "실시간으로 연결되어 있습니다." : "연결이 끊겨 다시 연결하는 중입니다.";
+  net = connectAll(c => c.subscribe(CFG.topic + "/+", { qos: 0 }), show);
+  net.list.forEach(c => c.on("message", (t, p, k) => got(t, p, k, c)));
+  setInterval(draw, 1000);
+})();
+</script></body></html>
