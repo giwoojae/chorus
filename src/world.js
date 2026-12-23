@@ -13,7 +13,7 @@ vec3 voro(vec2 p){vec2 n=floor(p),f=fract(p);float a=8.,b=8.,id=0.;for(int j=-1;
 const HEX = c => new T.Color(c);
 const rnd = s => { let x = s | 0 || 1; return () => (x = Math.imul(x ^ x >>> 15, 0x2c1b3c6d) ^ Math.imul(x ^ x << 7, 0x297a2d39), (x >>> 0) / 4294967296); };
 const ease = x => 1 - Math.pow(1 - x, 3), back = x => 1 + 2.7 * Math.pow(x - 1, 3) + 1.7 * Math.pow(x - 1, 2), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-export const WIDE = { h: 2.75, d: 1.28, m: 1.12, w: 1.3, z: 1.12, s: 1.02 };
+export const WIDE = { h: 2.75, d: 1.28, m: 1.12, w: 1.7, z: 1.12, s: 1.02 };
 const SCALE = { h_castle: 1.12, h_stage: 1.12, h_cloud: 1.08, h_light: .84, h_boombox: .96, h_igloo: .95, d_lamp: .78, d_statue: .95, d_flower: .92, d_post: .74, d_snowman: .86, d_fire: .9, d_shroom: .95, d_apple: 1.28, d_palm: 1.3, d_pine: 1.05, d_xmas: 1.2, d_swing: 1.12, d_path: 1.05, d_pond: 1.85, d_fountain: 1.45, d_carousel: 1.75, d_balloon: 1.6, d_rainbow: 1.65, d_cherry: 1.75, d_hammock: 1.65, d_picnic: 1.5, d_speaker: 1.55, d_drum: 1.55, d_piano: 1.45, d_xylo: 1.65, d_tent: 1.15, m_whale: 1.35, m_dragon: 1.3, m_phoenix: 1.3, m_unicorn: 1.2, m_chick: .82, m_mouse: .9, m_robot: 1.15, m_lizard: 1.15 };
 export const wide = k => WIDE[k[0]] * (SCALE[k[0] === "z" ? "m" + k.slice(1) : k] || 1);
 // 눈 자리(왼쪽 위가 아니라 왼쪽 아래 기준의 0~1): eyes.js에서 가져온다
@@ -148,7 +148,7 @@ export class World {
     }; return d;
   }
   mat(k) {
-    const live = "mwzs".includes(k[0]), m = new T.ShaderMaterial({ transparent: true, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, uniforms: { map: { value: this.load(k) }, dm: { value: this.depth(k).t }, uT: this.U.uT, uTint: this.U.uTint, uNight: this.U.uNight, uLit: this.gU.uLit, uLitC: this.gU.uLitC, uSunC: this.sunC, sway: { value: SWAY[k] || 0 }, ph: { value: Math.random() * 6 }, fl: { value: 0 }, op: { value: 1 }, gl: { value: 0 }, sink: { value: 0 }, flC: { value: new T.Color(1, 1, 1) }, thick: { value: live ? .42 : .2 }, bend: { value: 0 }, lag: { value: 0 }, step: { value: 0 }, foot: { value: 0 }, flap: { value: 0 }, brea: { value: 0 }, mir: { value: 1 }, lid: { value: 0 }, eye: { value: EYES(k) }, eyeN: { value: EYES.has(k) }, sing: { value: 0 } },
+    const live = "mwzs".includes(k[0]), m = new T.ShaderMaterial({ transparent: true, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, uniforms: { map: { value: this.load(k) }, dm: { value: this.depth(k).t }, uT: this.U.uT, uTint: this.U.uTint, uNight: this.U.uNight, uLit: this.gU.uLit, uLitC: this.gU.uLitC, uSunC: this.sunC, sway: { value: SWAY[k] || 0 }, ph: { value: Math.random() * 6 }, rimK: { value: k[0] === "w" ? .06 : .28 }, fl: { value: 0 }, op: { value: 1 }, gl: { value: 0 }, sink: { value: 0 }, flC: { value: new T.Color(1, 1, 1) }, thick: { value: live ? .42 : .2 }, bend: { value: 0 }, lag: { value: 0 }, step: { value: 0 }, foot: { value: 0 }, flap: { value: 0 }, brea: { value: 0 }, mir: { value: 1 }, lid: { value: 0 }, eye: { value: EYES(k) }, eyeN: { value: EYES.has(k) }, sing: { value: 0 } },
       vertexShader: `uniform sampler2D dm;uniform float uT,sway,ph,thick,bend,lag,step,foot,flap,brea,sing;varying vec2 v;varying vec3 wp;
         void main(){v=uv;vec3 p=position;float y=uv.y,x=position.x;float d=texture2D(dm,uv).r;p.z+=d*thick;
         p.x+=(sin(uT*1.5+ph)+.4*sin(uT*3.3+ph*2.))*sway*y*y;
@@ -156,11 +156,11 @@ export class World {
         float lo=smoothstep(.24,.0,y);float sd=x>0.?1.:-1.;p.y+=max(0.,sin(foot)*sd)*step*lo*.16;p.z+=cos(foot)*sd*step*lo*.10;p.x*=1.+brea*.05*smoothstep(.0,.35,y)*smoothstep(.95,.45,y);p.z+=brea*.05*d;
         float ex=smoothstep(.22,.5,abs(x))*smoothstep(.15,.5,y);p.y+=flap*ex*.16;p.z-=abs(flap)*ex*.12;p.y+=sing*.05*smoothstep(.35,.7,y);
         vec4 w=modelMatrix*vec4(p,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-      fragmentShader: `uniform sampler2D map,dm;uniform vec3 uTint,flC,uSunC;uniform float fl,op,gl,sink,uNight,mir,thick,lid,eyeN;uniform vec4 eye[2];uniform vec4 uLit[14];uniform vec3 uLitC[14];varying vec2 v;varying vec3 wp;
+      fragmentShader: `uniform sampler2D map,dm;uniform vec3 uTint,flC,uSunC;uniform float rimK,fl,op,gl,sink,uNight,mir,thick,lid,eyeN;uniform vec4 eye[2];uniform vec4 uLit[14];uniform vec3 uLitC[14];varying vec2 v;varying vec3 wp;
         void main(){vec2 q=v;vec4 t=texture2D(map,q);if(t.a<.12||v.y<sink)discard;
         if(lid>0.&&eyeN>0.)for(int i=0;i<2;i++){if(float(i)>=eyeN)break;vec2 e=(v-eye[i].xy)/eye[i].zw;float r=dot(e,e);if(r<1.){float top=sqrt(1.-e.x*e.x);if(e.y>top-lid*2.*top){vec4 s=texture2D(map,vec2(v.x,eye[i].y+eye[i].w*1.18));vec4 s2=texture2D(map,vec2(eye[i].x,eye[i].y+eye[i].w*1.25));s=mix(s,s2,.5);float ln=smoothstep(.22,.05,abs(e.y-(top-lid*2.*top)));t.rgb=mix(s.rgb*.93,vec3(.10,.05,.10),ln*.85);}}}
         float s=1./64.;vec2 g=vec2(texture2D(dm,v+vec2(s,0.)).r-texture2D(dm,v-vec2(s,0.)).r,texture2D(dm,v+vec2(0.,s)).r-texture2D(dm,v-vec2(0.,s)).r);vec3 n=normalize(vec3(-g.x*mir*3.4*thick*4.,-g.y*3.4*thick*4.,1.));
-        float L=dot(n,normalize(vec3(-.55,.6,.62)));vec3 tn=uTint*uTint;vec3 c=t.rgb*mix(tn,vec3(1.),gl*.55)*(.84+.26*L);float rim=pow(1.-n.z,2.)*max(0.,.35-n.x*.5+n.y*.6);c+=uSunC*rim*.28*t.a*(1.-uNight*.6);
+        float L=dot(n,normalize(vec3(-.55,.6,.62)));vec3 tn=uTint*uTint;vec3 c=t.rgb*mix(tn,vec3(1.),gl*.55)*(.84+.26*L);float rim=pow(1.-n.z,2.)*max(0.,.35-n.x*.5+n.y*.6);c+=uSunC*rim*rimK*t.a*(1.-uNight*.6);
         if(uNight>.02){vec3 li=vec3(0.);for(int i=0;i<14;i++){if(uLit[i].w<.5)continue;vec2 dv=uLit[i].xy-wp.xz;float d=length(dv);float a=exp(-d*d/(uLit[i].z*uLit[i].z)*1.8);li+=uLitC[i]*a*(.35+.65*max(0.,dot(n,normalize(vec3(dv.x,.35,dv.y+.6)))));}li/=max(1.,max(li.r,max(li.g,li.b))/.62);c+=t.rgb*li*uNight*1.1;}
         c=mix(c,flC*t.a,fl);gl_FragColor=vec4(c,t.a)*op;\n#include <colorspace_fragment>\n}` }); return m;
   }

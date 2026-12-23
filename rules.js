@@ -49,7 +49,7 @@ const ITEMS = {
   b_aurora: ["bg", "오로라 섬", 3]
 };
 // 그림이 아직 없어 뽑기와 도감에서 뺀 것. 그림을 넣으면 여기서 지운다
-const SOON = ["w_hamster", "w_dino", "w_turtle", "w_penguin", "w_corgi", "w_hedge", "w_seal"];
+const SOON = [];
 // 묶음: 넷을 다 모으면 상자를 받는다
 const SETS = { "캠핑": ["h_cabin", "d_tent", "d_fire", "d_hammock"], "겨울": ["h_igloo", "d_snowman", "d_xmas", "s_skier"], "밴드": ["d_drum", "d_bench", "s_rocker", "m_corgi"], "숲속": ["h_cottage", "d_shroom", "d_pine", "d_apple"], "소풍": ["d_picnic", "d_swing", "d_flower", "d_sun"], "바닷가": ["d_palm", "h_light", "m_seal", "s_pirate"], "공연": ["h_stage", "d_speaker", "s_dj", "d_lamp"], "우주": ["s_astro", "m_robot", "s_wizard", "m_whale"], "동화": ["h_castle", "s_knight", "m_unicorn", "d_carousel"], "클래식": ["d_piano", "d_gramo", "m_fox", "s_maestro"] };
 // 모두가 처음부터 가진 것
