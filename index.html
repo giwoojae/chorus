@@ -56,11 +56,18 @@ dd.bad{color:var(--bad)}
 const $ = id => document.getElementById(id), a = $("a");
 const MIN_AWAY = 2;            // 이보다 짧은 이탈(초)은 세지 않음
 const BLUR_WAIT = 3000;        // 화면 분할 등으로 초점을 잃은 뒤 이탈로 보는 시간
-const fresh = () => ({ day: dayOf(Date.now()), name: "", first: 0, listen: 0, loops: 0, leaves: [], awayFrom: 0, why: "" });
-let S = store.get("me"); if (!S || S.day !== dayOf(Date.now())) S = { ...fresh(), name: S ? S.name : "" };
-let id = store.get("id"); if (!id) { id = b64(crypto.getRandomValues(new Uint8Array(9))); store.set("id", id); }
+const fresh = () => ({ id: newId(), day: dayOf(Date.now()), name: "", first: 0, listen: 0, loops: 0, leaves: [], awayFrom: 0, why: "" });
+const newId = () => b64(crypto.getRandomValues(new Uint8Array(9)));
+// 이름마다 기록과 번호를 따로 둔다: 이름을 바꿔 들어와도 앞 이름의 이탈 기록이 남는다
+let S = store.get("me"); if (!S || S.day !== dayOf(Date.now()) || !S.id) S = { ...fresh(), name: S ? S.name : "" };
 let st = "ready", started = false, net = null, sealKey, ePub, lastT = 0, blurTimer = 0, lock = null, seq = 0;
 const save = () => store.set("me", S);
+function swap(nm) {
+  const today = dayOf(Date.now()), all = (store.get("others") || []).filter(o => o.day === today && o.name !== S.name);
+  if (S.name && S.first) all.push(S);
+  S = all.find(o => o.name === nm) || fresh();
+  store.set("others", all.filter(o => o !== S));
+}
 const fail = m => { $("err").textContent = m; $("err").hidden = false; };
 
 // 음원: 잠긴 파일을 받아 QR 주소에 든 열쇠로 푼다
@@ -92,11 +99,11 @@ async function initSeal() {
 async function send() {
   if (!started || !net || !sealKey) return;
   const my = ++seq, iv = crypto.getRandomValues(new Uint8Array(12));
-  const msg = { id, name: S.name, day: S.day, t: Date.now(), st, first: S.first, listen: Math.round(S.listen), loops: S.loops, leaves: S.leaves.slice(-60), n: S.leaves.length, out: S.leaves.reduce((x, l) => x + l[1], 0), from: S.awayFrom, why: S.why };
+  const msg = { id: S.id, name: S.name, day: S.day, t: Date.now(), st, first: S.first, listen: Math.round(S.listen), loops: S.loops, leaves: S.leaves.slice(-60), n: S.leaves.length, out: S.leaves.reduce((x, l) => x + l[1], 0), from: S.awayFrom, why: S.why };
   const c = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, sealKey, new TextEncoder().encode(JSON.stringify(msg)));
   if (my !== seq) return;
   const p = JSON.stringify({ e: ePub, i: b64(iv), c: b64(c) });
-  net.list.forEach(x => x.connected && x.publish(CFG.topic + "/" + id, p, { retain: true, qos: 0 }));
+  net.list.forEach(x => x.connected && x.publish(CFG.topic + "/" + S.id, p, { retain: true, qos: 0 }));
 }
 function draw() {
   $("s1").textContent = span(S.listen); $("s2").textContent = S.loops + "번"; $("s3").textContent = S.leaves.length + "번"; $("s3").className = S.leaves.length ? "bad" : "";
@@ -151,7 +158,7 @@ $("nm").value = S.name;
 $("f").onsubmit = e => {
   e.preventDefault(); const nm = $("nm").value.replace(/\s+/g, "");
   if (nm.length < 2) return fail("이름을 두 글자 이상 쓰십시오.");
-  if (S.name && S.name !== nm) S = fresh();
+  if (S.name && S.name !== nm) swap(nm);
   S.name = nm; S.first = S.first || Date.now(); started = true; $("nm").blur();
   $("who").textContent = nm + ", 반주와 함께 듣기"; $("enter").hidden = true; $("player").hidden = false; $("err").hidden = true;
   if (!net) net = connectAll(() => send(), draw);
