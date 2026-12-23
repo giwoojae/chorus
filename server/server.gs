@@ -5,6 +5,8 @@ const PCOL = { up: 3, main: 4, down: 5 };
 const P_ = () => PropertiesService.getScriptProperties();
 const sha_ = s => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8).map(b => ((b + 256) % 256).toString(16).padStart(2, "0")).join("");
 const J_ = (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } };
+// 선생님 계정: 이름 목록, 순위, 집계에서 빠지고 모든 아이템을 가진다. 뽑기는 연습이라 저장하지 않는다
+const boss_ = x => x.r[0] === "master";
 const no_ = m => { throw { say: m }; };
 
 function 처음설정() {
@@ -22,7 +24,7 @@ function open_() {
   const ss = SpreadsheetApp.openById(P_().getProperty("SHEET")), s = ss.getSheetByName("학생");
   const v = s.getDataRange().getValues().slice(1), dirty = {};
   const rows = v.map((r, i) => ({ i, r: r.map(String) })).filter(x => x.r[0]);
-  const d = { ss, s, rows, log: { "포인트 내역": [], "재생 기록": [], "순위 기록": [] } };
+  const d = { ss, s, rows, kids: rows.filter(x => !boss_(x)), log: { "포인트 내역": [], "재생 기록": [], "순위 기록": [] } };
   d.find = id => rows.find(x => x.r[0] === String(id));
   d.touch = x => { dirty[x.i] = x; };
   d.clean = () => !Object.keys(dirty).length;
@@ -52,10 +54,10 @@ function settle_(d, now) {
     const t = b - 1; done = b;
     if (b > last && counted(t)) {
       const k = winKey(t);
-      ranked(d.rows, x => wins_(x)[k] || 0).forEach(o => { const p = RULE.win[o.r - 1] || 0; if (p) pay_(d, o.x, p, `${winName(k)} ${o.r}등`, now, true); d.log["순위 기록"].push([winName(k), o.r, o.x.r[0], o.x.r[1], o.n, p]); });
+      ranked(d.kids, x => wins_(x)[k] || 0).forEach(o => { const p = RULE.win[o.r - 1] || 0; if (p) pay_(d, o.x, p, `${winName(k)} ${o.r}등`, now, true); d.log["순위 기록"].push([winName(k), o.r, o.x.r[0], o.x.r[1], o.n, p]); });
       if (block(t) === 3) {
         const day = `${kd(t).getUTCMonth() + 1}월 ${kd(t).getUTCDate()}일 누적`;
-        ranked(d.rows, x => totalAt_(x, k)).forEach(o => { const p = RULE.daily[o.r - 1] || 0; if (p) pay_(d, o.x, p, `${day} ${o.r}등`, now, true); d.log["순위 기록"].push([b >= RULE.end ? "최종 순위" : day, o.r, o.x.r[0], o.x.r[1], o.n, p]); });
+        ranked(d.kids, x => totalAt_(x, k)).forEach(o => { const p = RULE.daily[o.r - 1] || 0; if (p) pay_(d, o.x, p, `${day} ${o.r}등`, now, true); d.log["순위 기록"].push([b >= RULE.end ? "최종 순위" : day, o.r, o.x.r[0], o.x.r[1], o.n, p]); });
       }
     }
   }
@@ -64,13 +66,13 @@ function settle_(d, now) {
 
 function view_(d, me, now) {
   const k = winKey(now);
-  const all = d.rows.map(x => ({ id: x.r[0], name: x.r[1], up: +x.r[3] || 0, main: +x.r[4] || 0, down: +x.r[5] || 0, win: wins_(x)[k] || 0, skin: J_(x.r[9], {}).skin || "s_a", kinds: Object.keys(J_(x.r[8], {}).own || {}).length, on: !!x.r[2] }));
+  const all = d.kids.map(x => ({ id: x.r[0], name: x.r[1], up: +x.r[3] || 0, main: +x.r[4] || 0, down: +x.r[5] || 0, win: wins_(x)[k] || 0, skin: J_(x.r[9], {}).skin || "s_a", kinds: Object.keys(J_(x.r[8], {}).own || {}).length, on: !!x.r[2] }));
   const o = { ok: 1, now, all };
   if (me) o.me = { id: me.r[0], name: me.r[1], point: +me.r[7] || 0, g: bag_(me), box: boxes_(me), day: dayCount(wins_(me), k.slice(0, 10)), isle: isle_(me), news: J_(me.r[14], []) };
   return o;
 }
-const bag_ = x => Object.assign(G0(), J_(x.r[8], {}));
-const boxes_ = x => { const g = bag_(x); return Math.max(0, boxesEarned(total_(x), g.own, wins_(x)) - g.opened); };
+const bag_ = x => boss_(x) ? Object.assign(G0(), { own: Object.fromEntries([0, 1, 2, 3].flatMap(pool).map(k => [k, 1])) }) : Object.assign(G0(), J_(x.r[8], {}));
+const boxes_ = x => { if (boss_(x)) return 10; const g = bag_(x); return Math.max(0, boxesEarned(total_(x), g.own, wins_(x)) - g.opened); };
 const isle_ = x => Object.assign({ skin: "s_a", bg: "b_base", put: [] }, J_(x.r[9], {}));
 const token_ = x => sha_(P_().getProperty("KEY") + x.r[0] + x.r[2]);
 const pin_ = (x, pin) => sha_(P_().getProperty("KEY") + "pin" + x.r[0] + pin).slice(0, 24);
@@ -78,6 +80,7 @@ const pin_ = (x, pin) => sha_(P_().getProperty("KEY") + "pin" + x.r[0] + pin).sl
 const DO = {
   login(d, q, now) {
     const x = d.find(q.id); if (!x) no_("명단에 없는 학생입니다.");
+    if (boss_(x)) { if (!x.r[2] || x.r[2] !== pin_(x, String(q.pin))) no_("비밀번호가 다릅니다."); return Object.assign(view_(d, x, now), { tok: token_(x) }); }
     if (!/^\d{4}$/.test(q.pin || "")) no_("비밀번호는 숫자 4자리입니다.");
     const f = J_(x.r[13], { n: 0, t: 0 });
     if (f.n >= 5 && now - f.t < 6e5) no_("비밀번호를 5번 틀렸습니다. 10분 뒤에 다시 시도하십시오.");
@@ -89,6 +92,7 @@ const DO = {
   state(d, q, now, x) { return view_(d, x, now); },
   // plays: [{u: 고유번호, part, mode, ago: 끝난 뒤 지난 ms}]
   plays(d, q, now, x) {
+    if (boss_(x)) return Object.assign(view_(d, x, now), { res: (q.plays || []).map(p => [p.u, "bad"]) });
     const res = [], seen = J_(x.r[12], []), w = wins_(x); let last = +x.r[11] || 0;
     (q.plays || []).slice(0, 20).map(p => ({ u: String(p.u).slice(0, 24), part: p.part, mode: p.mode, t: now - Math.min(Math.max(+p.ago || 0, 0), 216e5) })).sort((a, b) => a.t - b.t).forEach(p => {
       if (seen.includes(p.u)) return res.push([p.u, "ok"]);
@@ -109,17 +113,18 @@ const DO = {
   // use: "box"는 모은 상자, "point"는 포인트. 같은 u로 다시 오면 같은 결과를 돌려준다
   draw(d, q, now, x) {
     const g = bag_(x), n = q.use === "box" ? Math.min(10, Math.max(1, Math.floor(+q.n) || 1)) : q.n === 10 ? 10 : 1, u = String(q.u || "").slice(0, 24); if (!u) no_("잘못된 요청입니다.");
-    if (g.last && g.last.u === u) return Object.assign(view_(d, x, now), { got: g.last.got });
-    if (q.use === "box") { if (boxes_(x) < n) no_("상자가 모자랍니다."); g.opened += n; }
+    if (!boss_(x) && g.last && g.last.u === u) return Object.assign(view_(d, x, now), { got: g.last.got });
+    if (boss_(x)); else if (q.use === "box") { if (boxes_(x) < n) no_("상자가 모자랍니다."); g.opened += n; }
     else { const c = n === 10 ? GACHA.cost10 : GACHA.cost; if ((+x.r[7] || 0) < c) no_("포인트가 모자랍니다."); pay_(d, x, -c, `뽑기 ${n}번`, now, false); }
     const got = [];
     for (let i = 0; i < n; i++) {
       g.pity++; let v = Math.random() * 100, k = 0;
       if (g.pity >= GACHA.pity) k = 3; else while (k < 3 && v >= GACHA.odds[k]) v -= GACHA.odds[k++];
       if (k === 3) g.pity = 0;
-      const p = pool(k), id = p[Math.floor(Math.random() * p.length)], dup = g.own[id] ? GACHA.dup[k] : 0;
+      const p = pool(k), id = p[Math.floor(Math.random() * p.length)], dup = g.own[id] && !boss_(x) ? GACHA.dup[k] : 0;
       g.own[id] = (g.own[id] || 0) + 1; g.shard += dup; got.push([id, dup]);
     }
+    if (boss_(x)) return Object.assign(view_(d, x, now), { got });
     g.last = { u, got }; x.r[8] = JSON.stringify(g); d.touch(x);
     return Object.assign(view_(d, x, now), { got });
   },
@@ -136,18 +141,25 @@ const DO = {
     const old = isle_(x), skin = mine(q.skin) && ITEMS[q.skin][0] === "skin" ? q.skin : old.skin, bg = mine(q.bg) && ITEMS[q.bg][0] === "bg" ? q.bg : old.bg;
     x.r[9] = JSON.stringify({ skin, bg, put, at: [c((q.at || [])[0] ?? 500), c((q.at || [])[1] ?? 600)] }); d.touch(x); return view_(d, x, now);
   },
-  visit(d, q, now, x) { const y = d.find(q.who); if (!y) no_("명단에 없는 학생입니다."); return { ok: 1, name: y.r[1], isle: isle_(y) }; }
+  visit(d, q, now, x) { const y = d.find(q.who); if (!y || boss_(y) && y !== x) no_("명단에 없는 학생입니다."); return { ok: 1, name: y.r[1], isle: isle_(y) }; }
 };
 const ADMIN = {
   view(d, q, now) { const v = view_(d, null, now); v.all.forEach(a => { a.point = +d.find(a.id).r[7] || 0; }); v.sheet = d.ss.getUrl(); return v; },
   resetpin(d, q, now) { const x = d.find(q.id); if (!x) no_("명단에 없는 학생입니다."); x.r[2] = ""; x.r[13] = ""; d.touch(x); return ADMIN.view(d, q, now); },
   give(d, q, now) { const x = d.find(q.id), p = Math.round(+q.point); if (!x || !p || Math.abs(p) > 5000) no_("학생과 포인트를 확인하십시오."); pay_(d, x, Math.max(p, -(+x.r[7] || 0)), "선생님이 조정", now, true); return ADMIN.view(d, q, now); },
+  // 선생님 계정을 만들거나 비밀번호를 바꾼다
+  master(d, q) {
+    if (!/^[\w-]{8,40}$/.test(q.pw || "")) no_("비밀번호는 8자 이상이어야 합니다.");
+    let x = d.find("master"); if (!x) { x = { i: Math.max(0, d.s.getLastRow() - 1), r: HEAD.map(() => "") }; x.r[0] = "master"; x.r[1] = "선생님"; x.r[7] = "999999"; d.rows.push(x); }
+    x.r[2] = pin_(x, q.pw); d.touch(x); return { ok: 1 };
+  },
   // 명단에 없는 줄은 지우고 새 학생은 더한다. 남는 학생의 기록은 그대로 둔다
   roster(d, q) {
     const keep = {}; d.rows.forEach(x => { keep[x.r[0]] = x.r; });
     const rows = q.list.map(([id, name]) => { const r = keep[id] || HEAD.map(() => ""); r[0] = String(id); r[1] = String(name); return r; });
+    if (keep.master) rows.push(keep.master);
     if (d.s.getLastRow() > 1) d.s.getRange(2, 1, d.s.getLastRow() - 1, HEAD.length).clearContent();
-    d.s.getRange(2, 1, rows.length, HEAD.length).setValues(rows); d.forget(); SpreadsheetApp.flush(); return { ok: 1, count: rows.length };
+    d.s.getRange(2, 1, rows.length, HEAD.length).setValues(rows); d.forget(); SpreadsheetApp.flush(); return { ok: 1, count: q.list.length };
   }
 };
 
@@ -171,7 +183,7 @@ function handle_(q) {
 }
 function run_(d, q, now, adm) {
   if (adm) { const f = has(ADMIN, q.a.slice(2)) && ADMIN[q.a.slice(2)]; if (!f) no_("잘못된 요청입니다."); return f(d, q, now); }
-  if (q.a === "names") return { ok: 1, now, names: d.rows.map(x => [x.r[0], x.r[1], !!x.r[2]]) };
+  if (q.a === "names") return { ok: 1, now, names: d.kids.map(x => [x.r[0], x.r[1], !!x.r[2]]) };
   if (q.a === "login") return DO.login(d, q, now);
   const x = d.find(q.id), f = has(DO, q.a) && DO[q.a];
   if (!f) no_("잘못된 요청입니다.");
