@@ -71,7 +71,7 @@ function view_(d, me, now) {
 }
 const bag_ = x => Object.assign(G0(), J_(x.r[8], {}));
 const boxes_ = x => { const g = bag_(x); return Math.max(0, boxesEarned(total_(x), g.own, wins_(x)) - g.opened); };
-const isle_ = x => Object.assign({ skin: "s_a", put: [] }, J_(x.r[9], {}));
+const isle_ = x => Object.assign({ skin: "s_a", bg: "b_base", put: [] }, J_(x.r[9], {}));
 const token_ = x => sha_(P_().getProperty("KEY") + x.r[0] + x.r[2]);
 const pin_ = (x, pin) => sha_(P_().getProperty("KEY") + "pin" + x.r[0] + pin).slice(0, 24);
 
@@ -132,9 +132,9 @@ const DO = {
   // put: [[아이템, 가로 0~1000, 세로 0~1000, 좌우 뒤집기 0|1]]
   isle(d, q, now, x) {
     const g = bag_(x), mine = k => { const t = itemOf(k); return t && (t[2] < 0 || g.own[k]); }, seen = {}, c = v => Math.min(1000, Math.max(0, Math.round(+v) || 0));
-    const put = (Array.isArray(q.put) ? q.put : []).filter(p => Array.isArray(p) && mine(p[0]) && ITEMS[p[0]][0] !== "skin" && !seen[p[0]] && (seen[p[0]] = 1)).slice(0, GACHA.place).map(p => [p[0], c(p[1]), c(p[2]), p[3] ? 1 : 0]);
-    const old = isle_(x), skin = mine(q.skin) && ITEMS[q.skin][0] === "skin" ? q.skin : old.skin;
-    x.r[9] = JSON.stringify({ skin, put, at: [c((q.at || [])[0] ?? 500), c((q.at || [])[1] ?? 600)] }); d.touch(x); return view_(d, x, now);
+    const put = (Array.isArray(q.put) ? q.put : []).filter(p => Array.isArray(p) && mine(p[0]) && !["skin", "bg"].includes(ITEMS[p[0]][0]) && !seen[p[0]] && (seen[p[0]] = 1)).slice(0, GACHA.place).map(p => [p[0], c(p[1]), c(p[2]), p[3] ? 1 : 0]);
+    const old = isle_(x), skin = mine(q.skin) && ITEMS[q.skin][0] === "skin" ? q.skin : old.skin, bg = mine(q.bg) && ITEMS[q.bg][0] === "bg" ? q.bg : old.bg;
+    x.r[9] = JSON.stringify({ skin, bg, put, at: [c((q.at || [])[0] ?? 500), c((q.at || [])[1] ?? 600)] }); d.touch(x); return view_(d, x, now);
   },
   visit(d, q, now, x) { const y = d.find(q.who); if (!y) no_("명단에 없는 학생입니다."); return { ok: 1, name: y.r[1], isle: isle_(y) }; }
 };

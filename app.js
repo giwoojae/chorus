@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id), a = $("a"), esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
-const pic = k => `img/${k}.webp`, GC = g => `var(--g${g})`, fmt = n => Number(n).toLocaleString("ko-KR");
+const pic = k => `img/${k}.webp?v=5`, GC = g => `var(--g${g})`, fmt = n => Number(n).toLocaleString("ko-KR");
 const newId = () => b64(crypto.getRandomValues(new Uint8Array(9)));
 let toastT; const toast = m => { $("toast").textContent = m; $("toast").classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => $("toast").classList.remove("on"), 3200); };
 
@@ -188,7 +188,10 @@ function paint() {
   $("hname").textContent = me.name; $("hpt").textContent = fmt(me.point);
   const g = me.g, total = tot(mineRow()), left = GACHA.every - total % GACHA.every, own = k => ITEMS[k][2] < 0 || g.own[k];
   $("nav").children[2].classList.toggle("dot", me.box > 0);
-  const pets = (isl().put.map(p => p[0]).concat(Object.keys(g.own))).filter((k, i, v) => ITEMS[k] && ITEMS[k][0] === "mon" && v.indexOf(k) === i).slice(0, 4);
+  const pets = (isl().put.map(p => p[0]).concat(Object.keys(g.own))).filter((k, i, v) => ITEMS[k] && ["mon", "rare"].includes(ITEMS[k][0]) && v.indexOf(k) === i).slice(0, 4);
+  const land_ = `url(${pic(ITEMS[isl().bg] ? isl().bg : "b_base")})`; $("stage").style.backgroundImage = land_;
+  const sd = Object.keys(SETS).filter(s => SETS[s].every(k => g.own[k])), sk = "sets" + me.id, was = store.get(sk) || [], nw = sd.filter(s => !was.includes(s));
+  if (nw.length && $("reveal").hidden) { store.set(sk, sd); toast(`${nw.join(", ")} 묶음을 완성해 상자 ${nw.length * GACHA.setBox}개를 받았습니다.`); }
   html("band", [...pets.slice(0, 2), "", ...pets.slice(2)].map(k => k ? `<img src="${pic(k)}" alt="">` : `<img class="me" src="${pic(skins())}" alt="">`).join(""));
   const need = GACHA.dayGoal - me.day, db = dayBox(winKey(now()).slice(0, 10)), soon = need > 0 && need <= left;
   $("boxt").textContent = `${me.box ? `상자 ${me.box}개 있음, ` : ""}${soon ? `오늘 ${GACHA.dayGoal}곡 상자${db > 1 ? " " + db + "개" : ""}까지 ${need}곡` : `다음 상자까지 ${left}곡`}`; $("boxb").style.width = (soon ? me.day / GACHA.dayGoal : (GACHA.every - left) / GACHA.every) * 100 + "%";
@@ -213,22 +216,25 @@ function paintDraw() {
 }
 const itemCard = (k, extra = "", no = false) => `<button class="it ${no ? "no" : ""}" data-k="${k}" style="--c:${GC(ITEMS[k][2])}"><img src="${pic(k)}" alt="" loading="lazy">${extra ? `<i>${extra}</i>` : ""}<span>${ITEMS[k][1]}</span></button>`;
 function paintBook() {
-  const g = me.g, ks = Object.keys(ITEMS), n = ks.filter(k => ITEMS[k][2] >= 0 && g.own[k]).length;
-  $("shard").textContent = fmt(g.shard); $("binfo").textContent = `42개 가운데 ${n}개를 모았습니다. 같은 등급을 모두 모으면 상자 ${GACHA.setBox}개를 받습니다.`;
-  html("bseg", Object.entries(KINDS).map(([k, v]) => `<button data-b="${k}" class="${bseg === k ? "on" : ""}">${v}</button>`).join(""));
-  html("blist", ks.filter(k => ITEMS[k][0] === bseg).sort((x, y) => ITEMS[x][2] - ITEMS[y][2]).map(k => { const o = ITEMS[k][2] < 0 || g.own[k]; return itemCard(k, k === skins() ? "사용 중" : g.own[k] > 1 ? g.own[k] + "번" : "", !o); }).join(""));
+  const g = me.g, ks = Object.keys(ITEMS).filter(k => !SOON.includes(k)), n = ks.filter(k => ITEMS[k][2] >= 0 && g.own[k]).length;
+  $("shard").textContent = fmt(g.shard); $("binfo").textContent = `${ks.filter(k => ITEMS[k][2] >= 0).length}개 가운데 ${n}개를 모았습니다. 묶음 하나를 다 모으면 상자 ${GACHA.setBox}개를 받습니다.`;
+  html("bseg", [...Object.entries(KINDS), ["set", "묶음"]].map(([k, v]) => `<button data-b="${k}" class="${bseg === k ? "on" : ""}">${v}</button>`).join(""));
+  $("blist").classList.toggle("sets", bseg === "set");
+  if (bseg === "set") return html("blist", Object.entries(SETS).map(([s, v]) => { const c = v.filter(k => g.own[k]).length; return `<div class="card"><div class="between"><span class="t">${s}</span><b>${c === 4 ? `완성, 상자 ${GACHA.setBox}개 받음` : `${c} / 4`}</b></div><div class="four">${v.map(k => itemCard(k, "", !g.own[k])).join("")}</div></div>`; }).join(""));
+  html("blist", ks.filter(k => ITEMS[k][0] === bseg).sort((x, y) => ITEMS[x][2] - ITEMS[y][2]).map(k => { const o = ITEMS[k][2] < 0 || g.own[k]; return itemCard(k, k === skins() || k === isl().bg ? "사용 중" : g.own[k] > 1 ? g.own[k] + "번" : "", !o); }).join(""));
 }
 function sheet(h) { $("sheet").innerHTML = `<div>${h}</div>`; $("sheet").hidden = false; $("sheet").querySelector("button")?.focus({ preventScroll: true }); }
 const shut = () => { $("sheet").hidden = true; };
 function detail(k) {
   const [kd, nm, gr] = ITEMS[k], own = gr < 0 || me.g.own[k], c = GACHA.price[gr];
-  sheet(`<img class="pic ${own ? "" : "no"}" src="${pic(k)}" alt=""><h2 class="t">${nm}</h2><p><span class="tag" style="--c:${GC(gr)}">${gr < 0 ? "기본" : GRADES[gr]}</span> ${KINDS[kd]}</p>${!own ? `<button class="btn t" data-pick="${k}" ${me.g.shard >= c ? "" : "disabled"}>조각 ${c}개로 데려오기</button><p class="small">가진 조각 ${me.g.shard}개</p>` : kd === "skin" ? (k === skins() ? `<p>지금 쓰고 있는 모습입니다.</p>` : `<button class="btn t" data-skin="${k}">이 모습으로 바꾸기</button>`) : `<p class="small">내 섬의 꾸미기에서 놓을 수 있습니다.</p>`}<button class="quiet" data-x>닫기</button>`);
+  sheet(`<img class="pic ${own ? "" : "no"}" src="${pic(k)}" alt=""><h2 class="t">${nm}</h2><p><span class="tag" style="--c:${GC(gr)}">${gr < 0 ? "기본" : GRADES[gr]}</span> ${KINDS[kd]}</p>${!own ? `<button class="btn t" data-pick="${k}" ${me.g.shard >= c ? "" : "disabled"}>조각 ${c}개로 데려오기</button><p class="small">가진 조각 ${me.g.shard}개</p>` : kd === "skin" ? (k === skins() ? `<p>지금 쓰고 있는 모습입니다.</p>` : `<button class="btn t" data-skin="${k}">이 모습으로 바꾸기</button>`) : kd === "bg" ? (k === isl().bg ? `<p>지금 쓰고 있는 배경입니다.</p>` : `<button class="btn t" data-bg="${k}">이 배경으로 바꾸기</button>`) : `<p class="small">내 섬의 꾸미기에서 놓을 수 있습니다.</p>`}<button class="quiet" data-x>닫기</button>`);
 }
 async function busy(b, q) { b.disabled = true; const r = await call(q); b.disabled = false; if (!r.ok) toast(r.say); return r.ok && r; }
 $("sheet").onclick = async e => {
   const b = e.target.closest("button"); if (e.target === $("sheet") || b && "x" in b.dataset) return shut(); if (!b) return; const d = b.dataset;
   if (d.pick && await busy(b, { a: "pick", item: d.pick })) detail(d.pick);
   if (d.skin && await busy(b, { a: "isle", ...me.isle, skin: d.skin })) { store.set("picked", 1); shut(); toast("모습을 바꾸었습니다."); }
+  if (d.bg && await busy(b, { a: "isle", ...me.isle, bg: d.bg })) { shut(); toast("섬 배경을 바꾸었습니다."); }
 };
 let newsAt = store.get("news") || 0;
 function news() {
@@ -262,22 +268,22 @@ async function drawBox(use, n) {
 
 /* ---------- 내 섬 ---------- */
 let guest = null, edit = null, sel = -1;
-const WID = { house: 30, deco: 19, mon: 15.5, skin: 11 }, BIG = { h_castle: 1.15, h_stage: 1.15, d_flower: .8, d_lamp: .5, d_statue: .7, d_bench: .85, m_whale: 1.15, d_palm: 1.05 };
+const WID = { house: 30, deco: 19, mon: 15.5, rare: 17.5, skin: 14 }, BIG = { h_castle: 1.15, h_stage: 1.15, d_flower: .8, d_lamp: .5, d_statue: .7, d_bench: .85, m_whale: 1.15, d_palm: 1.05, d_post: .55, d_snowman: .75, d_sun: .85, d_shroom: .75, d_fire: .75, d_path: 1.1, d_carousel: 1.25, d_balloon: 1.25, d_rainbow: 1.3, d_xmas: 1.05, d_pine: 1.05, h_cloud: 1.15, h_light: .9 };
 const land = (x, y) => { const dx = (x - 512) / 405, dy = (y - 482) / 215, r = Math.hypot(dx, dy); return r > 1 ? [512 + dx / r * 405, 482 + dy / r * 215] : [x, y]; };
-const spot = (k, x, y, f, i) => { const kd = ITEMS[k][0]; return `<img class="${kd} ${i === sel ? "sel" : ""}" data-i="${i}" src="${pic(k)}" alt="${ITEMS[k][1]}" draggable="false" style="left:${x / 10}%;top:${y / 10}%;width:${WID[kd] * (BIG[k] || 1) * (.72 + y / 1700)}%;z-index:${Math.round(y)};--f:${f ? -1 : 1};animation-delay:-${(x * 7 + y * 3) % 24 / 10}s">`; };
+const spot = (k, x, y, f, i) => { const kd = ITEMS[k][0]; return `<img class="${kd === "rare" ? "mon rare" : kd} ${i === sel ? "sel" : ""}" data-i="${i}" src="${pic(k)}" alt="${ITEMS[k][1]}" draggable="false" style="left:${x / 10}%;top:${y / 10}%;width:${WID[kd] * (BIG[k] || 1) * (.72 + y / 1700)}%;z-index:${Math.round(y)};--f:${f ? -1 : 1};animation-delay:-${(x * 7 + y * 3) % 24 / 10}s">`; };
 function paintIsle() {
   const v = guest || { name: me.name, isle: me.isle }, w = edit || v.isle, at = w.at || [500, 600];
-  $("v-isle").classList.toggle("edit", !!edit); $("iname").textContent = edit ? "꾸미는 중" : v.name + "의 섬";
+  $("v-isle").classList.toggle("edit", !!edit); $("isle").style.backgroundImage = `url(${pic(ITEMS[v.isle.bg] ? v.isle.bg : "b_base")})`; $("iname").textContent = edit ? "꾸미는 중" : v.name + "의 섬";
   html("spots", w.put.map((p, i) => ITEMS[p[0]] ? spot(p[0], p[1], p[2], p[3], i) : "").join("") + spot(w.skin, at[0], at[1], 0, "me"));
-  if (!edit) return html("ibar", guest ? `<div class="row"><button class="btn t" data-i="home">내 섬으로</button></div>` : `<div class="row"><button class="btn t" data-i="edit">꾸미기</button><button class="btn t blue" data-i="skin">모습 바꾸기</button></div>`);
-  const on = new Set(w.put.map(p => p[0])), left = Object.keys(me.g.own).filter(k => ITEMS[k] && ITEMS[k][0] !== "skin" && !on.has(k));
+  if (!edit) return html("ibar", guest ? `<div class="row"><button class="btn t" data-i="home">내 섬으로</button></div>` : `<div class="row"><button class="btn t" data-i="edit">꾸미기</button><button class="btn t blue" data-i="skin">모습</button><button class="btn t blue" data-i="bg">배경</button></div>`);
+  const on = new Set(w.put.map(p => p[0])), left = Object.keys(me.g.own).filter(k => ITEMS[k] && !["skin", "bg"].includes(ITEMS[k][0]) && !on.has(k));
   html("ibar", `${typeof sel === "number" && sel >= 0 ? `<div class="row"><button class="quiet" data-i="flip">좌우 뒤집기</button><button class="quiet" data-i="del">치우기</button></div>` : ""}<div class="tray">${left.length ? left.map(k => `<button data-add="${k}" aria-label="${ITEMS[k][1]} 놓기"><img src="${pic(k)}" alt=""></button>`).join("") : `<span class="small">${on.size ? "가진 것을 모두 놓았습니다." : "아직 놓을 것이 없습니다. 뽑기에서 상자를 열어 보십시오."}</span>`}</div><div class="row"><button class="quiet" data-i="cancel">취소</button><button class="btn t" data-i="save">저장</button></div>`);
 }
 $("ibar").onclick = async e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   if (d.add) { if (edit.put.length >= GACHA.place) return toast(`한 섬에는 ${GACHA.place}개까지 놓을 수 있습니다.`); const n = edit.put.length, [x, y] = land(512 + Math.cos(n * 2.4) * 230, 500 + Math.sin(n * 2.4) * 120); edit.put.push([d.add, x, y, 0]); sel = n; }
   if (d.i === "home") { guest = null; } if (d.i === "edit") { edit = JSON.parse(JSON.stringify(me.isle)); sel = -1; }
-  if (d.i === "skin") { bseg = "skin"; return go("book"); }
+  if (d.i === "skin" || d.i === "bg") { bseg = d.i; return go("book"); }
   if (d.i === "flip") edit.put[sel][3] ^= 1; if (d.i === "del") { edit.put.splice(sel, 1); sel = -1; } if (d.i === "cancel") { edit = null; sel = -1; }
   if (d.i === "save") { if (!await busy(b, { a: "isle", ...edit })) return; edit = null; sel = -1; toast("섬을 저장했습니다."); }
   paintIsle();
