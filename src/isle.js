@@ -119,6 +119,7 @@ function move(e) {
   if (mode === "sweep") return sweep(e.clientX - b.left, e.clientY - b.top, 46); if (mode === "land") return paintLand(e.clientX, e.clientY);
   if (mode === "mon" && s0.mv > 12 && !edit) { if (!held.held) { held.held = 1; FX.tap(); } const [x, z] = W.ground2(e.clientX, e.clientY + 30); held.x = x; held.z = z; return; }
   if (mode === "item" && s0.mv > 8) { if (!g) { const p = st.put[s0.o.n]; if (!p) return; choose(-1); g = { k: p[0], n: s0.o.n, flip: p[3], i: p[1], j: p[2] }; W.hideItem(g.n); } return aim(e.clientX, e.clientY); }
+  if (mode === "pan" && !edit && !guest && W.zoom < 1.12) return sweep(e.clientX - b.left, e.clientY - b.top, 44);   // 멀리서 볼 때 밀면 음표를 쓸어 담는다
   if (mode === "pan" && s0.mv > 6) { const k = W.d * 2 * Math.tan(W.cam.fov * Math.PI / 360) / b.height; W.pan.x = s0.px - dx * k; W.pan.y = s0.py - dy * k * 1.35; W.yawT = Math.max(-.3, Math.min(.3, W.pan.x * .05)); if (!edit && !guest && s0.mv < 60) sweep(e.clientX - b.left, e.clientY - b.top, 30); }
 }
 function let_() { const o = held; held = null; if (!o || !o.held) return; o.held = 0; o.dy = .75; o.dropV = 0; const c = W.freeCells(o.swim); let m = 99, q2 = null; for (const [i, j] of c) { const d = Math.hypot(D.pos(i) - o.x, D.pos(j) - o.z); if (d < m) { m = d; q2 = [i, j]; } } if (q2 && m > .7) { o.x = D.pos(q2[0]); o.z = D.pos(q2[1]); } o.st = "idle"; o.wait = 2; noiseDrop(); }
@@ -159,7 +160,8 @@ function gift() { const i = altOf(songs()).i, was = st.alt ?? 0; if (i > was) { 
 /* ---------- 켜고 끄기 ---------- */
 function setEdit(v) { edit = v; brush = null; undo = []; W.grid(v); W.up = v ? 2.1 : .15; choose(-1); $("ied").hidden = !v; $("iundo").disabled = true; $("icard").hidden = true; if (v) { tab = "deco"; trayDraw(); $("itut").hidden = true; } else { push(); tut(st.tut); } hud(); }
 function mount() {
-  if (W) return; W = new World($("cv"), pic); W.goals = goals; W.onBeat = n => { if (!on || guest || !W.playing) return; const h = W.fever > .5; for (const o of W.mons) if (o.id !== "me" && (n + Math.floor(o.ph * 8)) % (h ? 4 : 8) === 0) { emit(o, D.yieldOf(st, o.k)); o.sq = .5; } }; W.onEnjoy = o => { o.sq = .6; };
+  if (W) return; W = new World($("cv"), pic); W.goals = goals; W.onBeat = n => { if (!on || guest || !W.playing) return; // 친구가 적어도 심심하지 않게, 많아도 넘치지 않게: 박자마다 0.6~1.2개, 절정에는 두 배
+    let c = Math.min(1.2, .5 + .08 * W.mons.length) * (W.fever > .5 ? 2 : 1); while (c > 0) { if (Math.random() < c) { const o = W.mons[Math.floor(Math.random() * W.mons.length)]; emit(o, o.id === "me" ? 1 : D.yieldOf(st, o.k)); o.sq = .5; } c--; } }; W.onEnjoy = o => { o.sq = .6; };
   const c = $("cv"); c.addEventListener("pointerdown", down); c.addEventListener("pointermove", move); c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up); c.addEventListener("wheel", e => { W.zoom *= e.deltaY > 0 ? .9 : 1.1; e.preventDefault(); }, { passive: false }); $("itray").addEventListener("pointerdown", trayDown); addEventListener("resize", () => on && W.resize());
   box().addEventListener("click", async e => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset; wake();

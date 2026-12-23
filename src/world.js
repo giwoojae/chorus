@@ -245,7 +245,7 @@ export class World {
   resize() { const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.fit(); this.need = true; }
   fit() { const R = RAD[this.sz] || 4, a = Math.min(1.15, this.cam.aspect); this.base = (R + .55) / (Math.tan(this.cam.fov * Math.PI / 360) * a) * .98 + 2; }
   camera(dt) {
-    const k = 1 - Math.exp(-dt * 9), R = RAD[this.sz] || 4; this.pan.x = clamp(this.pan.x, -R, R); this.pan.y = clamp(this.pan.y, -R, R); this.zoom = clamp(this.zoom, .8, 3); this.d = (this.d || this.base * 1.6) + (this.base / this.zoom - (this.d || this.base * 1.6)) * k * .6;
+    const k = 1 - Math.exp(-dt * 9), R = RAD[this.sz] || 4; const lim = R * clamp(1.15 - 1 / this.zoom, .15, .9); this.pan.x = clamp(this.pan.x, -lim, lim); this.pan.y = clamp(this.pan.y, -lim, lim); this.zoom = clamp(this.zoom, .8, 3); this.d = (this.d || this.base * 1.6) + (this.base / this.zoom - (this.d || this.base * 1.6)) * k * .6;
     this.look.x += (this.pan.x - this.look.x) * k; this.look.z += (this.pan.y + (this.up ?? .15) - this.look.z) * k; this.shake = Math.max(0, this.shake - dt * .5); const s = this.shake * Math.sin(this.time * 55), p = this.pitch;
     const yw = this.yaw = (this.yaw || 0) + ((this.yawT || 0) - (this.yaw || 0)) * k; this.cam.position.set(this.look.x + s + Math.sin(yw) * Math.cos(p) * this.d, this.look.y + Math.sin(p) * this.d, this.look.z + Math.cos(yw) * Math.cos(p) * this.d); this.cam.lookAt(this.look.x + s, this.look.y, this.look.z);
   }
