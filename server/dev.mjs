@@ -12,7 +12,8 @@ s.call({ a: "login", c: C, id: "9004", pin: "1234" }); Object.assign(S.d[4], { 7
 const M = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", webp: "image/webp" }, root = path.resolve(import.meta.dirname, "..");
 http.createServer((q, r) => {
   const u = new URL(q.url, "http://x"); if (u.pathname === "/api") { let b = ""; q.on("data", d => b += d); return q.on("end", () => { r.setHeader("Content-Type", "application/json"); r.end(JSON.stringify(s.call(JSON.parse(b)))); }); }
+  if (u.pathname === "/up") { const c = []; q.on("data", d => c.push(d)); return q.on("end", () => { fs.writeFileSync(path.join(root, "img", path.basename(u.searchParams.get("n"))), Buffer.concat(c)); r.end("ok"); }); }   // 배경 미리보기 그림 저장(시험용)
   if (u.pathname === "/dev") { r.setHeader("Content-Type", M.html); return r.end(`<script>localStorage.clear();localStorage.chorus_k=${JSON.stringify(JSON.stringify(k))};localStorage.chorus_p=${JSON.stringify(JSON.stringify(p))};location="/${u.searchParams.get("to") || ""}"</script>`); }
   const f = path.join(root, u.pathname === "/" ? "index.html" : u.pathname); if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.statusCode = 404; return r.end(); }
   r.setHeader("Content-Type", M[path.extname(f).slice(1)] || "application/octet-stream"); r.setHeader("Cache-Control", "no-store"); r.setHeader("Content-Length", fs.statSync(f).size); fs.createReadStream(f).pipe(r);
-}).listen(4617, () => console.log("준비됨 4617"));
+}).listen(4617, "localhost", () => console.log("준비됨 4617"));

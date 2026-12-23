@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id), a = $("a"), esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
-const pic = k => `img/${k}.webp?v=5`, GC = g => `var(--g${g})`, fmt = n => Number(n).toLocaleString("ko-KR");
+const pic = k => `img/${k}.webp?v=7`, GC = g => `var(--g${g})`, fmt = n => Number(n).toLocaleString("ko-KR");
 const newId = () => b64(crypto.getRandomValues(new Uint8Array(9)));
 let toastT; const toast = m => { $("toast").textContent = m; $("toast").classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => $("toast").classList.remove("on"), 3200); };
 
@@ -14,7 +14,7 @@ async function call(q, again = 2) {
   if (r.busy && again) { await new Promise(x => setTimeout(x, 1500 + Math.random() * 3000)); return call(q, again - 1); }
   if (r.now) off = r.now - (t0 + Date.now()) / 2;
   if (r.out && ses) { ses = null; store.set("ses", null); location.reload(); }
-  if (r.me && r.now > seen) { seen = r.now; me = r.me; all = r.all; paint(); news(); }
+  if (r.me && r.now > seen) { seen = r.now; me = r.me; all = r.all; paint(); news(); if (window.GAME) { GAME.Isle.refresh(); GAME.Isle.hud(); } }
   return r;
 }
 const now = () => Date.now() + off;
@@ -75,7 +75,7 @@ let sizeT; const checkSize = () => {
 addEventListener("resize", () => { clearTimeout(sizeT); sizeT = setTimeout(checkSize, 700); });
 // 다른 영상(PIP 포함)이나 소리가 나면 휴대전화가 노래를 멈춘다. 학생이 누르지 않았는데 멈춘 것을 따로 적는다
 function cut() { if (boss()) return; S.cuts.push(Date.now()); save(); send(); toast("다른 영상이나 소리, 전화, 이어폰 때문에 노래가 멈췄습니다. 선생님 화면에 기록됩니다."); }
-document.addEventListener("visibilitychange", () => document.hidden ? leave("hide") : comeBack());
+document.addEventListener("visibilitychange", () => { document.hidden ? leave("hide") : comeBack(); if (document.hidden && me) GAME.Isle.push(); });
 addEventListener("pagehide", () => leave("hide"));
 addEventListener("pageshow", () => { if (started && !document.hidden) comeBack(); });
 addEventListener("blur", () => { clearTimeout(blurTimer); blurTimer = setTimeout(() => { if (!document.hidden && !document.hasFocus()) leave("blur"); }, BLUR_WAIT); });
@@ -83,6 +83,9 @@ addEventListener("focus", () => { clearTimeout(blurTimer); if (S.awayFrom && sta
 addEventListener("pointerdown", () => { if (started && S.awayFrom && !document.hidden) comeBack(); });
 
 /* ---------- 음원과 재생 ---------- */
+let sT = 0, sP = 0, sR = -1;
+function songNow() { const t = a.currentTime, p = performance.now(); if (a.paused) { sR = -1; return t; } const g = sT + (p - sP) / 1000 * a.playbackRate; if (sR < 0 || Math.abs(g - t) > .12) { sT = t; sP = p; sR = t; return t; } if (t !== sR) { sR = t; sT = g + (t - g) * .12; sP = p; return sT; } return g; }
+Object.assign(window, { songNow, songPos: () => lastT, playState: () => st });
 let cur = { part: "main", mode: "clear", ...(store.get("cur") || {}) }, ready = "", loading = 0, lastT = 0, heard = 0, words = [];
 const fileOf = c => c.mode === "all" || c.mode === "inst" ? c.mode : c.mode + "_" + c.part;
 const keepPos = () => store.set("pos", { f: ready, t: lastT, h: heard, d: dayOf(Date.now()) });
@@ -115,7 +118,7 @@ async function play() {
   if (!started) { started = true; S.first = S.first || Date.now(); if (!net && !boss()) net = connectAll(() => send(), tickUI); }
   try { await a.play(); keepOn(); } catch { st = "pause"; tickUI(); send(); }
 }
-a.addEventListener("playing", () => { if (S.awayFrom || document.hidden && !boss()) return stop(); st = "play"; tickUI(); send(); });
+a.addEventListener("playing", () => { if (S.awayFrom || document.hidden && !boss()) return stop(); st = "play"; GAME.Stage.resume(); tickUI(); send(); });
 a.addEventListener("pause", () => {
   const own = mine; mine = false; if (st !== "play") return; st = "pause"; keepPos(); tickUI(); send();
   if (!own) setTimeout(() => { if (started && a.paused && !document.hidden && !S.awayFrom) cut(); }, 1500);   // 화면을 끄거나 옮긴 것이면 이탈로만 센다
@@ -125,13 +128,13 @@ a.addEventListener("seeking", () => { const t = a.currentTime, d = a.duration ||
 a.addEventListener("ratechange", () => { if (a.playbackRate !== 1 && !window.TEST) a.playbackRate = 1; });
 a.addEventListener("timeupdate", () => {
   const d = a.duration || SONG, t = a.currentTime;
-  if (lastT > d - 3 * a.playbackRate && t < d * .5) { if (heard + d - lastT >= RULE.minGap) finish(); lastT = heard = t; }
+  if (lastT > d - 3 * a.playbackRate && t < d * .5) { if (heard + d - lastT >= RULE.minGap) finish(); lastT = heard = t; GAME.Stage.songEnd(); }
   else { const s = t - lastT; if (s > 0 && s < 2 * a.playbackRate) heard += s; if (s < 2 * a.playbackRate) lastT = t; }
   showTime();
 });
 if (navigator.mediaSession) for (const k of ["seekto", "seekforward", "seekbackward", "previoustrack", "nexttrack"]) try { navigator.mediaSession.setActionHandler(k, () => {}); } catch {}
 function finish() {
-  if (boss()) return; S.loops++; save(); send();
+  if (COUNTED.includes(cur.mode)) GAME.Isle.songDone(cur.part); if (boss()) return; S.loops++; save(); send();
   if (!COUNTED.includes(cur.mode)) return toast("전체 합창과 반주는 횟수에 넣지 않습니다.");
   const q = store.get("q") || []; q.push({ who: ses.id, u: newId(), part: cur.part, mode: cur.mode, end: now() }); store.set("q", q.slice(-60));
   setTimeout(flush, Math.random() * 5000);   // 다 같이 시작했을 때 한꺼번에 몰리지 않게 나눠 보낸다
@@ -159,7 +162,7 @@ let line = -2;
 function showTime() {
   const d = a.duration || SONG, t = lastT; $("arc").style.width = t / d * 100 + "%"; $("time").textContent = mm(t) + " / " + mm(d);
   let i = -1; while (i + 1 < words.length && words[i + 1][0] <= t + .15) i++;
-  if (i !== line) { line = i; const g = j => words[j] ? words[j][1] : ""; $("l0").textContent = g(i - 1); $("l1").textContent = i < 0 ? "나로부터 시작되리" : g(i) || "간주"; $("l2").textContent = g(i + 1); }
+  if (i !== line) { line = i; const g = j => words[j] ? words[j][1] : ""; $("l0").textContent = g(i - 1); $("l1").textContent = i < 0 ? "전주" : g(i) || "간주"; $("l2").textContent = g(i + 1); }
 }
 const mineRow = () => all.find(x => x.id === me.id) || { up: 0, main: 0, down: 0, win: 0 }, tot = x => x.up + x.main + x.down;
 function tickUI() {
@@ -174,30 +177,25 @@ function tickUI() {
   const left = Math.max(0, winStart(n) + 216e5 - n) / 1000, clock = [left / 3600, left / 60 % 60, left % 60].map(x => String(Math.floor(x)).padStart(2, "0")).join(":");
   const rk = ranked(all, x => x.win), my = rk.find(o => o.x.id === me.id), up = my && rk.filter(o => o.r < my.r).pop();
   html("win", n >= RULE.end ? `<b class="t">연습 기간 종료</b>모은 포인트와 상자는 계속 쓸 수 있습니다` : n < RULE.start ? `<b class="t">12월 24일 시작</b>아침 6시부터 횟수를 셉니다` : !counted(n) ? `아침 6시까지<b class="t num">${clock}</b>새벽에는 횟수를 세지 않습니다` : `이번 구간 끝나기까지<b class="t num">${clock}</b>${my ? `${my.r}위${up ? `, ${up.r}위와 ${up.n - my.n}곡 차이` : ""}` : "아직 끝까지 들은 곡이 없습니다"}`);
-  if (view === "rank") rankInfo(clock);
+  if (view === "rank") rankInfo(clock); if (window.GAME && view === "play") GAME.Stage.ui();
 }
 const skins = () => isl().skin, isl = () => me.isle;
-let view = "play", rseg = "win", bseg = "mon";
+let view = "", rseg = "win", bseg = "mon";
 function go(v) {
-  if (view === "isle" && edit && v !== "isle") { edit = null; }
-  view = v; for (const s of document.querySelectorAll("#app>section")) s.hidden = s.id !== "v-" + v;
+  const was = view; view = v; for (const s of document.querySelectorAll("#app>section")) s.hidden = s.id !== "v-" + v;
   for (const b of $("nav").children) { b.classList.toggle("on", b.dataset.v === v); b.setAttribute("aria-current", b.dataset.v === v ? "page" : "false"); }
-  if (v === "isle") guest = null; if (v === "rank") call({ a: "state" }); paint();
+  document.body.dataset.v = v; if (was === "isle") GAME.Isle.hide(); if (was === "play") GAME.Stage.hide(); if (v === "isle") GAME.Isle.show(); if (v === "play") GAME.Stage.show();
+  if (v === "rank") call({ a: "state" }); paint();
 }
 function paint() {
   if (!me) return;
   $("hname").textContent = me.name; $("hpt").textContent = fmt(me.point);
-  const g = me.g, total = tot(mineRow()), left = GACHA.every - total % GACHA.every, own = k => ITEMS[k][2] < 0 || g.own[k];
-  $("nav").children[2].classList.toggle("dot", me.box > 0);
-  const pets = (isl().put.map(p => p[0]).concat(Object.keys(g.own))).filter((k, i, v) => ITEMS[k] && ["mon", "rare"].includes(ITEMS[k][0]) && v.indexOf(k) === i).slice(0, 4);
-  const land_ = `url(${pic(ITEMS[isl().bg] ? isl().bg : "b_base")})`; $("stage").style.backgroundImage = land_;
+  const g = me.g, total = tot(mineRow()), left = GACHA.every - total % GACHA.every; $("nav").children[2].classList.toggle("dot", me.box > 0);
   const sd = Object.keys(SETS).filter(s => SETS[s].every(k => g.own[k])), sk = "sets" + me.id, was = store.get(sk) || [], nw = sd.filter(s => !was.includes(s));
   if (nw.length && $("reveal").hidden) { store.set(sk, sd); toast(`${nw.join(", ")} 묶음을 완성해 상자 ${nw.length * GACHA.setBox}개를 받았습니다.`); }
-  html("band", [...pets.slice(0, 2), "", ...pets.slice(2)].map(k => k ? `<img src="${pic(k)}" alt="">` : `<img class="me" src="${pic(skins())}" alt="">`).join(""));
   const need = GACHA.dayGoal - me.day, db = dayBox(winKey(now()).slice(0, 10)), soon = need > 0 && need <= left;
   $("boxt").textContent = `${me.box ? `상자 ${me.box}개 있음, ` : ""}${soon ? `오늘 ${GACHA.dayGoal}곡 상자${db > 1 ? " " + db + "개" : ""}까지 ${need}곡` : `다음 상자까지 ${left}곡`}`; $("boxb").style.width = (soon ? me.day / GACHA.dayGoal : (GACHA.every - left) / GACHA.every) * 100 + "%";
-  tickUI();
-  if (view === "rank") paintRank(); if (view === "draw") paintDraw(); if (view === "book") paintBook(); if (view === "isle" && !edit) paintIsle();
+  tickUI(); if (view === "rank") paintRank(); if (view === "draw") paintDraw(); if (view === "book") paintBook();
 }
 function rankInfo(clock) {
   const n = now(); $("rinfo").textContent = rseg === "win" ? (counted(n) ? `${winName(winKey(n))} 구간, ${clock} 남음. 1등 ${RULE.win[0]}, 2등 ${RULE.win[1]}, 3등 ${RULE.win[2]}, 4등과 5등 ${RULE.win[3]}포인트` : n >= RULE.end ? "연습 기간이 끝났습니다. 누적에서 최종 순위를 볼 수 있습니다." : "새벽 0시부터 6시까지는 횟수를 세지 않습니다.") : `매일 밤 12시에 1등 ${RULE.daily[0]}, 2등 ${RULE.daily[1]}, 3등 ${RULE.daily[2]}포인트를 받습니다.`;
@@ -205,7 +203,7 @@ function rankInfo(clock) {
 function paintRank() {
   for (const b of $("rseg").children) b.classList.toggle("on", b.dataset.r === rseg);
   const f = rseg === "win" ? x => x.win : tot, r = ranked(all, f), pay = rseg === "win" ? RULE.win : RULE.daily, rest = all.filter(x => !f(x)).sort((x, y) => tot(y) - tot(x));
-  html("rlist", [...r, ...rest.map(x => ({ x, n: 0, r: 0 }))].map(o => `<li><button data-who="${esc(o.x.id)}" class="${o.x.id === me.id ? "me" : ""}"><span class="r t">${o.r || "-"}</span><img src="${pic(ITEMS[o.x.skin] ? o.x.skin : "s_a")}" alt="" loading="lazy"><span>${esc(o.x.name)}<em>${rseg === "win" ? `누적 ${tot(o.x)}곡` : `위 ${o.x.up}, 주음 ${o.x.main}, 아래 ${o.x.down}`}</em></span><span class="c t num">${o.n}<em>${o.r && pay[o.r - 1] ? pay[o.r - 1] + "포인트" : ""}</em></span></button></li>`).join(""));
+  html("rlist", [...r, ...rest.map(x => ({ x, n: 0, r: 0 }))].map(o => `<li><button data-who="${esc(o.x.id)}" class="${o.x.id === me.id ? "me" : ""}"><span class="r t">${o.r || "-"}</span><img src="${pic(ITEMS[o.x.skin] ? o.x.skin : "s_a")}" alt="" loading="lazy"><span>${esc(o.x.name)}<em>${rseg === "win" ? `섬 레벨 ${o.x.lv || 1}, 누적 ${tot(o.x)}곡` : `위 ${o.x.up}, 주음 ${o.x.main}, 아래 ${o.x.down}`}</em></span><span class="c t num">${o.n}<em>${o.r && pay[o.r - 1] ? pay[o.r - 1] + "포인트" : ""}</em></span></button></li>`).join(""));
 }
 const cost = n => n === 10 ? GACHA.cost10 : GACHA.cost;
 function paintDraw() {
@@ -213,7 +211,7 @@ function paintDraw() {
   const b = (use, n, t, s, ok, c = "") => `<button class="btn t ${c}" data-use="${use}" data-n="${n}" ${ok ? "" : "disabled"}>${t}<small>${s}</small></button>`;
   html("dbtn", (me.box ? (me.box > 1 ? b("box", Math.min(10, me.box), `상자 ${Math.min(10, me.box)}개 열기`, `가진 상자 ${me.box}개`, 1, "wide blue") : b("box", 1, "상자 열기", "가진 상자 1개", 1, "wide blue")) : "") + b("point", 1, "1번 뽑기", fmt(cost(1)) + "포인트", me.point >= cost(1)) + b("point", 10, "10번 뽑기", fmt(cost(10)) + "포인트", me.point >= cost(10)));
   html("odds", GRADES.map((x, i) => `<span style="color:${GC(i)}">${x} ${GACHA.odds[i]}%</span>`).join(""));
-  $("dnote").textContent = "이미 가진 것이 나오면 조각으로 바뀝니다. 조각은 도감에서 원하는 것으로 바꿀 수 있습니다.";
+  $("dnote").textContent = "이미 가진 것이 나오면 조각을 받습니다. 조각은 도감에서 원하는 것으로 바꿀 수 있고, 겹친 집과 장식은 섬에 하나 더 놓을 수 있습니다.";
 }
 const itemCard = (k, extra = "", no = false) => `<button class="it ${no ? "no" : ""}" data-k="${k}" style="--c:${GC(ITEMS[k][2])}"><img src="${pic(k)}" alt="" loading="lazy">${extra ? `<i>${extra}</i>` : ""}<span>${ITEMS[k][1]}</span></button>`;
 function paintBook() {
@@ -225,21 +223,21 @@ function paintBook() {
   html("blist", ks.filter(k => ITEMS[k][0] === bseg).sort((x, y) => ITEMS[x][2] - ITEMS[y][2]).map(k => { const o = ITEMS[k][2] < 0 || g.own[k]; return itemCard(k, k === skins() || k === isl().bg ? "사용 중" : g.own[k] > 1 ? g.own[k] + "번" : "", !o); }).join(""));
 }
 function sheet(h) { $("sheet").innerHTML = `<div>${h}</div>`; $("sheet").hidden = false; $("sheet").querySelector("button")?.focus({ preventScroll: true }); }
-const shut = () => { $("sheet").hidden = true; };
+const shut = () => { $("sheet").hidden = true; window.onSheet = null; };
 function detail(k) {
   const [kd, nm, gr] = ITEMS[k], own = gr < 0 || me.g.own[k], c = GACHA.price[gr];
   sheet(`<img class="pic ${own ? "" : "no"}" src="${pic(k)}" alt=""><h2 class="t">${nm}</h2><p><span class="tag" style="--c:${GC(gr)}">${gr < 0 ? "기본" : GRADES[gr]}</span> ${KINDS[kd]}</p>${!own ? `<button class="btn t" data-pick="${k}" ${me.g.shard >= c ? "" : "disabled"}>조각 ${c}개로 데려오기</button><p class="small">가진 조각 ${me.g.shard}개</p>` : kd === "skin" ? (k === skins() ? `<p>지금 쓰고 있는 모습입니다.</p>` : `<button class="btn t" data-skin="${k}">이 모습으로 바꾸기</button>`) : kd === "bg" ? (k === isl().bg ? `<p>지금 쓰고 있는 배경입니다.</p>` : `<button class="btn t" data-bg="${k}">이 배경으로 바꾸기</button>`) : `<p class="small">내 섬의 꾸미기에서 놓을 수 있습니다.</p>`}<button class="quiet" data-x>닫기</button>`);
 }
 async function busy(b, q) { b.disabled = true; const r = await call(q); b.disabled = false; if (!r.ok) toast(r.say); return r.ok && r; }
 $("sheet").onclick = async e => {
-  const b = e.target.closest("button"); if (e.target === $("sheet") || b && "x" in b.dataset) return shut(); if (!b) return; const d = b.dataset;
+  const b = e.target.closest("button"); if (b && "x" in b.dataset) return shut(); if (window.onSheet && await window.onSheet(b)) return; if (e.target === $("sheet")) return shut(); if (!b) return; const d = b.dataset;
   if (d.pick && await busy(b, { a: "pick", item: d.pick })) detail(d.pick);
-  if (d.skin && await busy(b, { a: "isle", ...me.isle, skin: d.skin })) { store.set("picked", 1); shut(); toast("모습을 바꾸었습니다."); }
-  if (d.bg && await busy(b, { a: "isle", ...me.isle, bg: d.bg })) { shut(); toast("섬 배경을 바꾸었습니다."); }
+  if (d.skin && await busy(b, { a: "isle", bg: isl().bg, skin: d.skin })) { store.set("picked", 1); shut(); toast("모습을 바꾸었습니다."); if (view === "isle") GAME.Isle.show(); }
+  if (d.bg && await busy(b, { a: "isle", skin: skins(), bg: d.bg })) { shut(); toast("섬 배경을 바꾸었습니다."); }
 };
 let newsAt = store.get("news") || 0;
 function news() {
-  const v = me.news.filter(n => n.t > newsAt); if (!v.length || !$("sheet").hidden || !$("reveal").hidden || !$("over").hidden || view !== "play" && view !== "rank") return;
+  const v = me.news.filter(n => n.t > newsAt); if (!v.length || !$("sheet").hidden || !$("reveal").hidden || !$("over").hidden || !["play", "rank", "isle"].includes(view)) return;
   newsAt = Math.max(...v.map(n => n.t)); store.set("news", newsAt);
   sheet(`<h2 class="t">포인트 도착</h2><ul class="news">${v.map(n => `<li><span>${esc(n.w)}</span><b>${n.p > 0 ? "+" : ""}${n.p}</b></li>`).join("")}</ul><button class="btn t" data-x>확인</button>`);
 }
@@ -254,49 +252,19 @@ async function drawBox(use, n) {
   const [r] = await Promise.all([call({ a: "draw", use: q.use, n: q.n, u: q.u }), wait(1100)]);
   if (!r.ok) { if (!r.net && !r.busy) store.set("draw", null); R.hidden = true; return toast(r.say); }
   store.set("draw", null); const got = r.got, fresh = {}; const best = Math.max(...got.map(x => ITEMS[x[0]][2]));
-  R.style.setProperty("--c", GC(best)); await wait(best >= 2 ? 1300 : 600);
+  const FX = GAME.FX, bx = R.querySelector(".box"); R.insertAdjacentHTML("beforeend", `<b class="t rise"></b>`); const rl = R.querySelector(".rise");
+  for (let g = 0; g <= best; g++) { R.style.setProperty("--c", GC(g)); rl.textContent = GRADES[g]; rl.classList.remove("on"); void rl.offsetWidth; rl.classList.add("on"); FX.rise(g); if (navigator.vibrate) navigator.vibrate(18 + g * 22); bx.style.animationDuration = [.5, .34, .22, .13][g] + "s"; await wait(g === best ? 620 : g === 2 ? 1500 : 620 + g * 260); if (g < best || g < 3 && Math.random() < .35) { bx.classList.add("hold"); await wait(420 + g * 260); bx.classList.remove("hold"); } }
   let i = 0;
   const close = () => { R.hidden = true; paint(); news(); };
   const sum = () => { R.onclick = null; R.innerHTML = `<div class="sum">${got.map(([k, d]) => itemCard(k, d ? "+" + d : "새것")).join("")}<button class="btn t">확인</button></div>`; R.querySelector(".btn").onclick = close; };
   const next = () => {
     if (i >= got.length) return got.length > 1 ? sum() : close();
-    const [k, d] = got[i++], [kd, nm, gr] = ITEMS[k]; R.style.setProperty("--c", GC(gr)); if (navigator.vibrate) navigator.vibrate(gr === 3 ? [60, 40, 160] : 30);
-    R.innerHTML = `<div class="ray"></div><div class="got g${gr}"><span class="tag">${GRADES[gr]}</span><img src="${pic(k)}" alt=""><b class="t">${nm}</b><p>${d ? `이미 있어 조각 ${d}개로 바뀌었습니다` : `${KINDS[kd]} 도감에 새로 들어왔습니다`}</p><p class="small">${got.length > 1 ? `${i} / ${got.length}, ` : ""}화면을 누르면 넘어갑니다</p></div><div class="fl"></div>${got.length > 1 ? `<button class="quiet skip">건너뛰기</button>` : ""}`;
+    const [k, d] = got[i++], [kd, nm, gr] = ITEMS[k]; R.style.setProperty("--c", GC(gr)); if (navigator.vibrate) navigator.vibrate(gr === 3 ? [60, 40, 160] : 30); gr >= 2 ? FX.up() : FX.win();
+    R.innerHTML = `<div class="ray"></div><div class="got g${gr}"><span class="tag">${GRADES[gr]}</span><img src="${pic(k)}" alt=""><b class="t">${nm}</b><p>${d ? `이미 있어 조각 ${d}개를 받았습니다${kd === "deco" || kd === "house" ? ". 섬에 하나 더 놓을 수 있습니다" : ""}` : `${KINDS[kd]} 도감에 새로 들어왔습니다`}</p><p class="small">${got.length > 1 ? `${i} / ${got.length}, ` : ""}화면을 누르면 넘어갑니다</p></div><div class="fl"></div>${got.length > 1 ? `<button class="quiet skip">건너뛰기</button>` : ""}`;
     const s = R.querySelector(".skip"); if (s) s.onclick = e => { e.stopPropagation(); sum(); };
   };
   next(); R.onclick = next;
 }
-
-/* ---------- 내 섬 ---------- */
-let guest = null, edit = null, sel = -1;
-const WID = { house: 30, deco: 19, mon: 15.5, rare: 17.5, skin: 14 }, BIG = { h_castle: 1.15, h_stage: 1.15, d_flower: .8, d_lamp: .5, d_statue: .7, d_bench: .85, m_whale: 1.15, d_palm: 1.05, d_post: .55, d_snowman: .75, d_sun: .85, d_shroom: .75, d_fire: .75, d_path: 1.1, d_carousel: 1.25, d_balloon: 1.25, d_rainbow: 1.3, d_xmas: 1.05, d_pine: 1.05, h_cloud: 1.15, h_light: .9 };
-const land = (x, y) => { const dx = (x - 512) / 405, dy = (y - 482) / 215, r = Math.hypot(dx, dy); return r > 1 ? [512 + dx / r * 405, 482 + dy / r * 215] : [x, y]; };
-const spot = (k, x, y, f, i) => { const kd = ITEMS[k][0]; return `<img class="${kd === "rare" ? "mon rare" : kd} ${i === sel ? "sel" : ""}" data-i="${i}" src="${pic(k)}" alt="${ITEMS[k][1]}" draggable="false" style="left:${x / 10}%;top:${y / 10}%;width:${WID[kd] * (BIG[k] || 1) * (.72 + y / 1700)}%;z-index:${Math.round(y)};--f:${f ? -1 : 1};animation-delay:-${(x * 7 + y * 3) % 24 / 10}s">`; };
-function paintIsle() {
-  const v = guest || { name: me.name, isle: me.isle }, w = edit || v.isle, at = w.at || [500, 600];
-  $("v-isle").classList.toggle("edit", !!edit); $("isle").style.backgroundImage = `url(${pic(ITEMS[v.isle.bg] ? v.isle.bg : "b_base")})`; $("iname").textContent = edit ? "꾸미는 중" : v.name + "의 섬";
-  html("spots", w.put.map((p, i) => ITEMS[p[0]] ? spot(p[0], p[1], p[2], p[3], i) : "").join("") + spot(w.skin, at[0], at[1], 0, "me"));
-  if (!edit) return html("ibar", guest ? `<div class="row"><button class="btn t" data-i="home">내 섬으로</button></div>` : `<div class="row"><button class="btn t" data-i="edit">꾸미기</button><button class="btn t blue" data-i="skin">모습</button><button class="btn t blue" data-i="bg">배경</button></div>`);
-  const on = new Set(w.put.map(p => p[0])), left = Object.keys(me.g.own).filter(k => ITEMS[k] && !["skin", "bg"].includes(ITEMS[k][0]) && !on.has(k));
-  html("ibar", `${typeof sel === "number" && sel >= 0 ? `<div class="row"><button class="quiet" data-i="flip">좌우 뒤집기</button><button class="quiet" data-i="del">치우기</button></div>` : ""}<div class="tray">${left.length ? left.map(k => `<button data-add="${k}" aria-label="${ITEMS[k][1]} 놓기"><img src="${pic(k)}" alt=""></button>`).join("") : `<span class="small">${on.size ? "가진 것을 모두 놓았습니다." : "아직 놓을 것이 없습니다. 뽑기에서 상자를 열어 보십시오."}</span>`}</div><div class="row"><button class="quiet" data-i="cancel">취소</button><button class="btn t" data-i="save">저장</button></div>`);
-}
-$("ibar").onclick = async e => {
-  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-  if (d.add) { if (edit.put.length >= GACHA.place) return toast(`한 섬에는 ${GACHA.place}개까지 놓을 수 있습니다.`); const n = edit.put.length, [x, y] = land(512 + Math.cos(n * 2.4) * 230, 500 + Math.sin(n * 2.4) * 120); edit.put.push([d.add, x, y, 0]); sel = n; }
-  if (d.i === "home") { guest = null; } if (d.i === "edit") { edit = JSON.parse(JSON.stringify(me.isle)); sel = -1; }
-  if (d.i === "skin" || d.i === "bg") { bseg = d.i; return go("book"); }
-  if (d.i === "flip") edit.put[sel][3] ^= 1; if (d.i === "del") { edit.put.splice(sel, 1); sel = -1; } if (d.i === "cancel") { edit = null; sel = -1; }
-  if (d.i === "save") { if (!await busy(b, { a: "isle", ...edit })) return; edit = null; sel = -1; toast("섬을 저장했습니다."); }
-  paintIsle();
-};
-let drag = null;
-$("spots").addEventListener("pointerdown", e => {
-  const t = e.target.closest("img"); if (!edit || !t) return; const i = t.dataset.i; sel = i === "me" ? "me" : +i; paintIsle();
-  const el = $("spots").querySelector(`[data-i="${i}"]`), box = $("isle").getBoundingClientRect(), p = i === "me" ? (edit.at ||= [500, 600]) : edit.put[+i], o = i === "me" ? 0 : 1;
-  drag = { el, box, p, o, sx: p[o] - (e.clientX - box.left) / box.width * 1000, sy: p[o + 1] - (e.clientY - box.top) / box.height * 1000 }; $("spots").setPointerCapture(e.pointerId);
-});
-$("spots").addEventListener("pointermove", e => { if (!drag) return; const { el, box, p, o } = drag, [x, y] = land((e.clientX - box.left) / box.width * 1000 + drag.sx, (e.clientY - box.top) / box.height * 1000 + drag.sy); p[o] = Math.round(x); p[o + 1] = Math.round(y); el.style.left = x / 10 + "%"; el.style.top = y / 10 + "%"; el.style.zIndex = Math.round(y); });
-for (const n of ["pointerup", "pointercancel"]) $("spots").addEventListener(n, () => { if (drag) { drag = null; paintIsle(); } });
 
 /* ---------- 누르기 ---------- */
 $("nav").onclick = e => { const b = e.target.closest("button"); if (b) go(b.dataset.v); };
@@ -306,8 +274,8 @@ $("rseg").onclick = e => { const b = e.target.closest("button"); if (b) { rseg =
 $("bseg").onclick = e => { const b = e.target.closest("button"); if (b) { bseg = b.dataset.b; paintBook(); } };
 $("blist").onclick = e => { const b = e.target.closest("button"); if (b) detail(b.dataset.k); };
 $("dbtn").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) drawBox(b.dataset.use, +b.dataset.n); };
-$("rlist").onclick = async e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.who === me.id) return go("isle"); const r = await busy(b, { a: "visit", who: b.dataset.who }); if (r) { go("isle"); guest = r; paintIsle(); } };
-$("play").onclick = () => st === "play" ? stop() : play();
+$("rlist").onclick = async e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.who === me.id) return go("isle"); const r = await busy(b, { a: "visit", who: b.dataset.who }); if (r) { go("isle"); GAME.Isle.show(r); } };
+$("play").onclick = () => st === "play" ? stop() : play(); $("spause").onclick = stop;
 $("back").onclick = () => { $("over").hidden = true; play(); };
 $("end").onclick = () => { if (!started) return toast("아직 듣기를 시작하지 않았습니다."); st = "done"; keepPos(); stop(); save(); send(); started = false; try { lock && lock.release(); } catch {} tickUI(); toast(`연습을 마쳤습니다. 오늘 들은 시간 ${span(S.listen)}`); };
 
@@ -325,8 +293,8 @@ let names = [];
 const fail = m => { $("err").textContent = m || ""; $("err").hidden = !m; };
 function inside(r) {
   if (S.name && S.name !== me.name) swap(me.name); S.name = me.name; save();
-  $("enter").hidden = true; $("app").hidden = false; go("play"); load(); flush(); if (S.awayFrom) { started = true; net = connectAll(() => send(), tickUI); comeBack(); }
-  if (!me.isle.put.length && me.isle.skin === "s_a" && !store.get("picked")) sheet(`<h2 class="t">내 모습 고르기</h2><p>섬과 랭킹에 나오는 나입니다. 나중에 뽑기로 더 얻을 수 있습니다.</p><div class="three">${["s_a", "s_b", "s_c"].map(k => `<button data-skin="${k}"><img src="${pic(k)}" alt=""><br>${ITEMS[k][1]}</button>`).join("")}</div>`);
+  $("enter").hidden = true; $("app").hidden = false; GAME.Isle.boot(); go("isle"); load(); flush(); if (S.awayFrom) { started = true; net = connectAll(() => send(), tickUI); comeBack(); }
+  if (me.isle.skin === "s_a" && !store.get("picked")) sheet(`<h2 class="t">내 모습 고르기</h2><p>섬과 랭킹에 나오는 나입니다. 나중에 뽑기로 더 얻을 수 있습니다.</p><div class="three">${["s_a", "s_b", "s_c"].map(k => `<button data-skin="${k}"><img src="${pic(k)}" alt=""><br>${ITEMS[k][1]}</button>`).join("")}</div>`);
 }
 $("nm").onchange = () => { const t = $("nm").value === "master"; $("pin").maxLength = t ? 40 : 4; $("pin").inputMode = t ? "text" : "numeric"; const x = names.find(n => n[0] === $("nm").value), first = x && !x[2]; $("pin2w").hidden = !first; $("pinl").textContent = t ? "선생님 비밀번호" : first ? "앞으로 쓸 비밀번호 숫자 4자리" : "비밀번호 숫자 4자리"; $("pin").value = $("pin2").value = ""; fail(); };
 $("f").onsubmit = async e => {

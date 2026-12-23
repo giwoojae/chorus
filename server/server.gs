@@ -66,14 +66,16 @@ function settle_(d, now) {
 
 function view_(d, me, now) {
   const k = winKey(now);
-  const all = d.kids.map(x => ({ id: x.r[0], name: x.r[1], up: +x.r[3] || 0, main: +x.r[4] || 0, down: +x.r[5] || 0, win: wins_(x)[k] || 0, skin: J_(x.r[9], {}).skin || "s_a", kinds: Object.keys(J_(x.r[8], {}).own || {}).length, on: !!x.r[2] }));
+  const all = d.kids.map(x => ({ id: x.r[0], name: x.r[1], up: +x.r[3] || 0, main: +x.r[4] || 0, down: +x.r[5] || 0, win: wins_(x)[k] || 0, skin: isle_(x).skin, lv: (isle_(x).g || {}).lv || 1, kinds: Object.keys(bag_(x).own).length, on: !!x.r[2] }));
   const o = { ok: 1, now, all };
   if (me) o.me = { id: me.r[0], name: me.r[1], point: +me.r[7] || 0, g: bag_(me), box: boxes_(me), day: dayCount(wins_(me), k.slice(0, 10)), isle: isle_(me), news: J_(me.r[14], []) };
   return o;
 }
-const bag_ = x => boss_(x) ? Object.assign(G0(), { own: Object.fromEntries([0, 1, 2, 3].flatMap(pool).map(k => [k, 1])) }) : Object.assign(G0(), J_(x.r[8], {}));
+const bag_ = x => boss_(x) ? Object.assign(G0(), { own: Object.fromEntries([0, 1, 2, 3].flatMap(pool).map(k => [k, 1])) }) : own0_(Object.assign(G0(), J_(x.r[8], {})));
+// 처음부터 가진 장식과 친구
+const own0_ = g => { FIRST.forEach(k => { if (!g.own[k]) g.own[k] = 1; }); return g; };
 const boxes_ = x => { if (boss_(x)) return 10; const g = bag_(x); return Math.max(0, boxesEarned(total_(x), g.own, wins_(x)) - g.opened); };
-const isle_ = x => Object.assign({ skin: "s_a", bg: "b_base", put: [] }, J_(x.r[9], {}));
+const isle_ = x => { const v = J_(x.r[9], {}); return { skin: v.skin || "s_a", bg: v.bg || "b_base", g: v.g || null }; };
 const token_ = x => sha_(P_().getProperty("KEY") + x.r[0] + x.r[2]);
 const pin_ = (x, pin) => sha_(P_().getProperty("KEY") + "pin" + x.r[0] + pin).slice(0, 24);
 
@@ -121,7 +123,7 @@ const DO = {
       g.pity++; let v = Math.random() * 100, k = 0;
       if (g.pity >= GACHA.pity) k = 3; else while (k < 3 && v >= GACHA.odds[k]) v -= GACHA.odds[k++];
       if (k === 3) g.pity = 0;
-      const p = pool(k), id = p[Math.floor(Math.random() * p.length)], dup = g.own[id] && !boss_(x) ? GACHA.dup[k] : 0;
+      const all = pool(k), gift = q.use === "box" && g.opened - n + i < GACHA.gift && !boss_(x), p = gift && all.some(z => !g.own[z]) ? all.filter(z => !g.own[z]) : all, id = p[Math.floor(Math.random() * p.length)], dup = g.own[id] && !boss_(x) ? GACHA.dup[k] : 0;
       g.own[id] = (g.own[id] || 0) + 1; g.shard += dup; got.push([id, dup]);
     }
     if (boss_(x)) return Object.assign(view_(d, x, now), { got });
@@ -134,14 +136,23 @@ const DO = {
     if (!g.own[q.item]) { const c = GACHA.price[it[2]]; if (g.shard < c) no_("조각이 모자랍니다."); g.shard -= c; g.own[q.item] = 1; x.r[8] = JSON.stringify(g); d.touch(x); }
     return view_(d, x, now);
   },
-  // put: [[아이템, 가로 0~1000, 세로 0~1000, 좌우 뒤집기 0|1]]
   isle(d, q, now, x) {
-    const g = bag_(x), mine = k => { const t = itemOf(k); return t && (t[2] < 0 || g.own[k]); }, seen = {}, c = v => Math.min(1000, Math.max(0, Math.round(+v) || 0));
-    const put = (Array.isArray(q.put) ? q.put : []).filter(p => Array.isArray(p) && mine(p[0]) && !["skin", "bg"].includes(ITEMS[p[0]][0]) && !seen[p[0]] && (seen[p[0]] = 1)).slice(0, GACHA.place).map(p => [p[0], c(p[1]), c(p[2]), p[3] ? 1 : 0]);
-    const old = isle_(x), skin = mine(q.skin) && ITEMS[q.skin][0] === "skin" ? q.skin : old.skin, bg = mine(q.bg) && ITEMS[q.bg][0] === "bg" ? q.bg : old.bg;
-    x.r[9] = JSON.stringify({ skin, bg, put, at: [c((q.at || [])[0] ?? 500), c((q.at || [])[1] ?? 600)] }); d.touch(x); return view_(d, x, now);
+    const g = bag_(x), mine = k => { const t = itemOf(k); return t && (t[2] < 0 || g.own[k]); }, old = isle_(x);
+    if (mine(q.skin) && ITEMS[q.skin][0] === "skin") old.skin = q.skin; if (mine(q.bg) && ITEMS[q.bg][0] === "bg") old.bg = q.bg;
+    x.r[9] = JSON.stringify(old); d.touch(x); return view_(d, x, now);
   },
-  visit(d, q, now, x) { const y = d.find(q.who); if (!y || boss_(y) && y !== x) no_("명단에 없는 학생입니다."); return { ok: 1, name: y.r[1], isle: isle_(y) }; }
+  // 섬 놀이 저장. 음표와 레벨은 섬 안에서만 쓰이고 포인트와 순위에는 영향이 없다. 가진 것만 남긴다
+  save(d, q, now, x) {
+    const g = q.g, own = bag_(x).own, n = v => Math.max(0, Math.min(19, Math.floor(+v) || 0)), old = isle_(x); if (!g || typeof g !== "object" || g.v !== 2) no_("잘못된 요청입니다.");
+    if (old.g && +old.g.t > +g.t) return { ok: 1, now, old: 1 };
+    const c = v => Math.max(0, Math.min(1e9, Math.floor(+v) || 0));
+    g.put = (Array.isArray(g.put) ? g.put : []).filter(p => Array.isArray(p) && itemOf(p[0]) && own[p[0]] && ["house", "deco"].includes(ITEMS[p[0]][0])).slice(0, 200).map(p => [p[0], n(p[1]), n(p[2]), p[3] ? 1 : 0]);
+    g.land = (Array.isArray(g.land) ? g.land : []).filter(p => Array.isArray(p) && /^[a-z]$/.test(p[0])).slice(0, 400).map(p => [p[0], n(p[1]), n(p[2])]);
+    g.live = (Array.isArray(g.live) ? g.live : []).filter(k => itemOf(k) && own[k] && ["mon", "rare"].includes(ITEMS[k][0])).slice(0, 40); g.t = Math.min(c(g.t) , now + 6e4); g.t = +q.g.t > 0 ? g.t : now;
+    ["lv", "s", "notes", "all", "done", "tut", "alt", "enc"].forEach(k => { if (k in g) g[k] = c(g[k]); }); old.g = g; const s = JSON.stringify(old); if (s.length > 30000) no_("섬이 너무 커서 저장하지 못했습니다.");
+    x.r[9] = s; d.touch(x); return { ok: 1, now };
+  },
+  visit(d, q, now, x) { const y = d.find(q.who); if (!y || boss_(y) && y !== x) no_("명단에 없는 학생입니다."); const v = isle_(y), g = v.g; return { ok: 1, name: y.r[1], isle: { skin: v.skin, bg: v.bg, g: g && { v: 2, t: g.t, s: g.s, land: g.land, put: g.put, live: g.live, lv: g.lv } } }; }
 };
 const ADMIN = {
   view(d, q, now) { const v = view_(d, null, now); v.all.forEach(a => { a.point = +d.find(a.id).r[7] || 0; }); v.sheet = d.ss.getUrl(); return v; },
