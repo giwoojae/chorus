@@ -1,5 +1,5 @@
-/* 나로 2호: 섬, 무대, 앙코르 상자 */
-.logo{margin:0;text-align:center}.logo svg{width:min(100%,360px);overflow:visible;filter:drop-shadow(0 9px 0 #14123a55)}.logo span{display:block;font-size:16px;letter-spacing:.42em;text-indent:.42em;color:#ffe98a;margin-top:-6px}.logo .fire{transform-origin:211px 158px;animation:fire .22s infinite alternate}@keyframes fire{to{transform:scale(.9,1.22)}}
+/* 나로월드2: 섬, 무대, 앙코르 상자 */
+.logo{margin:0;text-align:center}.logo svg{width:min(100%,360px);overflow:visible;filter:drop-shadow(0 9px 0 #14123a55)}.logo span{display:block;font-size:16px;letter-spacing:.42em;text-indent:.42em;color:#ffe98a;margin-top:-6px}.logo .fire{transform-box:fill-box;transform-origin:50% 0;animation:fire .22s infinite alternate}@keyframes fire{to{transform:scale(.9,1.22)}}
 #enter{background:radial-gradient(circle at 20% 18%,#fff 0 1.5px,#0000 2px),radial-gradient(circle at 78% 9%,#fff 0 1.2px,#0000 2px),radial-gradient(circle at 88% 34%,#fff9 0 1.5px,#0000 2px),radial-gradient(circle at 8% 44%,#fff9 0 1.2px,#0000 2px),radial-gradient(circle at 60% 26%,#fff7 0 1px,#0000 2px)}
 #enter>p{text-align:center}
 /* 섬 */
