@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#14123a"><title>나로부터 시작되리 연습</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="app.css?v=3">
+<link rel="stylesheet" href="app.css?v=4">
 </head><body>
 <main id="enter">
  <h1 class="t">나로부터<br>시작되리</h1>
@@ -16,7 +16,8 @@
   <p class="err" id="err" role="alert" hidden></p>
   <button class="btn t" id="go" disabled>들어가기</button>
  </form>
- <p class="small">듣는 동안 이 화면을 켜 두십시오. 다른 앱이나 다른 탭으로 옮기거나 화면을 끄면 노래가 멈추고, 이름과 함께 이탈 횟수와 시간이 선생님 화면에 표시됩니다.</p>
+ <div id="only" class="card" hidden><b class="t">휴대전화로 들어오십시오</b><p>이 사이트는 휴대전화에서만 쓸 수 있습니다. 휴대전화로 QR 코드를 찍으십시오. 휴대전화인데 이 안내가 나오면 브라우저의 "데스크톱 사이트" 설정을 끄고 다시 들어오십시오.</p></div>
+ <p class="small">듣는 동안 이 화면을 켜 두십시오. 다른 앱이나 다른 탭으로 옮기거나 화면을 끄거나 작은 창, 화면 분할로 쓰면 노래가 멈추고, 이름과 함께 이탈 횟수와 시간이 선생님 화면에 표시됩니다.</p>
 </main>
 <div id="app" hidden>
  <header><div class="pill" id="hname"></div><div class="pill num"><i class="coin"></i><span id="hpt">0</span></div></header>
@@ -41,5 +42,5 @@
 <div id="over" role="alertdialog" aria-labelledby="ot" hidden><div><h2 class="t" id="ot"></h2><p id="od"></p><button class="btn t" id="back">이어 듣기</button></div></div>
 <div id="toast" role="status"></div>
 <audio id="a" loop playsinline></audio>
-<script src="mqtt.min.js"></script><script src="config.js?v=3"></script><script src="core.js?v=3"></script><script src="rules.js?v=3"></script><script src="app.js?v=3"></script>
+<script src="mqtt.min.js"></script><script src="config.js?v=4"></script><script src="core.js?v=4"></script><script src="rules.js?v=4"></script><script src="app.js?v=4"></script>
 </body></html>

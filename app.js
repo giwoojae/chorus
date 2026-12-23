@@ -20,15 +20,20 @@ async function call(q, again = 2) {
 const now = () => Date.now() + off;
 
 /* ---------- 이탈 기록(선생님 실시간 화면) ---------- */
+// 휴대전화 전용: 태블릿과 PC는 창을 나눠 쓰기 쉬워 받지 않는다
+const PHONE = /iPhone|iPod/.test(navigator.userAgent) || /Android/.test(navigator.userAgent) && /Mobile/.test(navigator.userAgent);
+// 작은 창(팝업 화면, 화면 분할)인지: 창이 전화기 화면보다 눈에 띄게 작으면 그렇다고 본다. 아이폰은 창을 나눌 수 없다
+const small = () => { if (!/Android/.test(navigator.userAgent)) return false; const w = document.documentElement.clientWidth / screen.width, h = innerHeight / screen.height; return w < .85 || h < (screen.height > screen.width ? .66 : .45); };
 const MIN_AWAY = 2, BLUR_WAIT = 3000;   // 2초보다 짧은 이탈은 세지 않음, 화면 분할은 3초 뒤 이탈
-const fresh = () => ({ id: newId(), day: dayOf(Date.now()), name: "", first: 0, listen: 0, loops: 0, leaves: [], awayFrom: 0, why: "" });
-let S = store.get("me"); if (!S || S.day !== dayOf(Date.now()) || !S.id) S = { ...fresh(), name: S ? S.name : "" };
+const fresh = () => ({ id: newId(), day: dayOf(Date.now()), name: "", first: 0, listen: 0, loops: 0, leaves: [], cuts: [], awayFrom: 0, why: "" });
+let S = store.get("me"); if (!S || S.day !== dayOf(Date.now()) || !S.id) S = { ...fresh(), name: S ? S.name : "" }; S.cuts ||= [];
+let mine = false; const stop = () => { if (!a.paused) { mine = true; a.pause(); } };   // 우리가 멈춘 것과 저절로 멈춘 것을 구별한다
 let st = "ready", started = false, net = null, sealKey, ePub, blurTimer = 0, lock = null, seq = 0;
 const save = () => store.set("me", S);
 function swap(nm) {
   const all = (store.get("others") || []).filter(o => o.day === dayOf(Date.now()) && o.name !== S.name);
   if (S.name && S.first) all.push(S);
-  S = all.find(o => o.name === nm) || fresh(); store.set("others", all.filter(o => o !== S));
+  S = all.find(o => o.name === nm) || fresh(); S.cuts ||= []; store.set("others", all.filter(o => o !== S));
 }
 async function initSeal() {
   const T = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: CFG.x, y: CFG.y }, { name: "ECDH", namedCurve: "P-256" }, false, []);
@@ -39,7 +44,7 @@ async function initSeal() {
 async function send() {
   if (!started || !net || !sealKey) return;
   const my = ++seq, iv = crypto.getRandomValues(new Uint8Array(12));
-  const msg = { id: S.id, name: S.name, day: S.day, t: Date.now(), st, first: S.first, listen: Math.round(S.listen), loops: S.loops, leaves: S.leaves.slice(-60), n: S.leaves.length, out: S.leaves.reduce((x, l) => x + l[1], 0), from: S.awayFrom, why: S.why };
+  const msg = { id: S.id, name: S.name, day: S.day, t: Date.now(), st, first: S.first, listen: Math.round(S.listen), loops: S.loops, leaves: S.leaves.slice(-60), n: S.leaves.length, out: S.leaves.reduce((x, l) => x + l[1], 0), from: S.awayFrom, why: S.why, cuts: S.cuts.slice(-30), cn: S.cuts.length };
   const c = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, sealKey, new TextEncoder().encode(JSON.stringify(msg)));
   if (my !== seq) return;
   const p = JSON.stringify({ e: ePub, i: b64(iv), c: b64(c) });
@@ -47,19 +52,28 @@ async function send() {
 }
 function leave(why) {
   if (!started || st === "done" || S.awayFrom) return;
-  S.awayFrom = Date.now(); S.why = why; st = "away"; save(); keepPos(); a.pause(); send();
+  S.awayFrom = Date.now(); S.why = why; st = "away"; save(); keepPos(); stop(); send();
 }
 function comeBack() {
-  if (!S.awayFrom) return;
+  if (!S.awayFrom) return; if (small()) return checkSize();
+  $("back").hidden = false;
   const from = S.awayFrom, sec = Math.round((Date.now() - from) / 1000), why = S.why; S.awayFrom = 0; S.why = ""; st = "pause";
   if (sec >= MIN_AWAY) {
     S.leaves.push([from, sec, why]);
     $("ot").textContent = `${S.leaves.length}번째 이탈이 기록되었습니다`;
     $("od").textContent = `${span(sec)} 동안 연습 화면을 벗어났습니다. 선생님 화면에도 표시됩니다.`;
     $("over").hidden = false; $("back").focus();
-  } else play();
+  } else { $("over").hidden = true; play(); }
   save(); tickUI(); send();
 }
+let sizeT; const checkSize = () => {
+  if (!started || document.hidden) return;
+  if (small()) { leave("small"); $("ot").textContent = "화면 전체로 켜십시오"; $("od").textContent = "작은 창이나 화면 분할에서는 들을 수 없습니다. 벗어난 시간이 선생님 화면에 기록되고 있습니다."; $("back").hidden = true; $("over").hidden = false; }
+  else if (S.awayFrom) comeBack();
+};
+addEventListener("resize", () => { clearTimeout(sizeT); sizeT = setTimeout(checkSize, 700); });
+// 다른 영상(PIP 포함)이나 소리가 나면 휴대전화가 노래를 멈춘다. 학생이 누르지 않았는데 멈춘 것을 따로 적는다
+function cut() { S.cuts.push(Date.now()); save(); send(); toast("다른 영상이나 소리, 전화, 이어폰 때문에 노래가 멈췄습니다. 선생님 화면에 기록됩니다."); }
 document.addEventListener("visibilitychange", () => document.hidden ? leave("hide") : comeBack());
 addEventListener("pagehide", () => leave("hide"));
 addEventListener("pageshow", () => { if (started && !document.hidden) comeBack(); });
@@ -85,7 +99,7 @@ async function unlock(name, onPct) {
 }
 async function load() {
   const f = fileOf(cur); if (f === ready) return true;
-  const my = ++loading; a.pause(); ready = ""; lastT = heard = 0; $("play").disabled = true; $("play").textContent = "불러오는 중";
+  const my = ++loading; stop(); ready = ""; lastT = heard = 0; $("play").disabled = true; $("play").textContent = "불러오는 중";
   try {
     const plain = await unlock(f, p => { if (my === loading) $("play").textContent = `불러오는 중 ${p}%`; }); if (my !== loading) return false;
     if (a.src) URL.revokeObjectURL(a.src); a.src = URL.createObjectURL(new Blob([plain], { type: "audio/mpeg" })); ready = f;
@@ -95,12 +109,16 @@ async function load() {
 }
 async function keepOn() { try { if (navigator.wakeLock && (!lock || lock.released)) lock = await navigator.wakeLock.request("screen"); } catch {} }
 async function play() {
+  if (small()) return toast("작은 창이나 화면 분할에서는 들을 수 없습니다. 화면 전체로 켜십시오.");
   if (!ready && !await load()) return;
   if (!started) { started = true; S.first = S.first || Date.now(); if (!net) net = connectAll(() => send(), tickUI); }
   try { await a.play(); keepOn(); } catch { st = "pause"; tickUI(); send(); }
 }
-a.addEventListener("playing", () => { if (S.awayFrom || document.hidden) return a.pause(); st = "play"; tickUI(); send(); });
-a.addEventListener("pause", () => { if (st === "play") { st = "pause"; keepPos(); tickUI(); send(); } });
+a.addEventListener("playing", () => { if (S.awayFrom || document.hidden) return stop(); st = "play"; tickUI(); send(); });
+a.addEventListener("pause", () => {
+  const own = mine; mine = false; if (st !== "play") return; st = "pause"; keepPos(); tickUI(); send();
+  if (!own) setTimeout(() => { if (started && a.paused && !document.hidden && !S.awayFrom) cut(); }, 1500);   // 화면을 끄거나 옮긴 것이면 이탈로만 센다
+});
 // 위치 옮기기는 막고, 실제로 들은 만큼만 센다
 a.addEventListener("seeking", () => { const t = a.currentTime, d = a.duration || SONG; if (Math.abs(t - lastT) > 2 && !(lastT > d - 3 && t < 2)) a.currentTime = lastT; });
 a.addEventListener("ratechange", () => { if (a.playbackRate !== 1 && !window.TEST) a.playbackRate = 1; });
@@ -282,9 +300,9 @@ $("bseg").onclick = e => { const b = e.target.closest("button"); if (b) { bseg =
 $("blist").onclick = e => { const b = e.target.closest("button"); if (b) detail(b.dataset.k); };
 $("dbtn").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) drawBox(b.dataset.use, +b.dataset.n); };
 $("rlist").onclick = async e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.who === me.id) return go("isle"); const r = await busy(b, { a: "visit", who: b.dataset.who }); if (r) { go("isle"); guest = r; paintIsle(); } };
-$("play").onclick = () => st === "play" ? a.pause() : play();
+$("play").onclick = () => st === "play" ? stop() : play();
 $("back").onclick = () => { $("over").hidden = true; play(); };
-$("end").onclick = () => { if (!started) return toast("아직 듣기를 시작하지 않았습니다."); st = "done"; keepPos(); a.pause(); save(); send(); started = false; try { lock && lock.release(); } catch {} tickUI(); toast(`연습을 마쳤습니다. 오늘 들은 시간 ${span(S.listen)}`); };
+$("end").onclick = () => { if (!started) return toast("아직 듣기를 시작하지 않았습니다."); st = "done"; keepPos(); stop(); save(); send(); started = false; try { lock && lock.release(); } catch {} tickUI(); toast(`연습을 마쳤습니다. 오늘 들은 시간 ${span(S.listen)}`); };
 
 let tick = performance.now(), beat = 0;
 setInterval(() => {
@@ -311,6 +329,7 @@ $("f").onsubmit = async e => {
   if (!r.ok) return fail(r.say); ses = { id, tok: r.tok }; store.set("ses", ses); inside(r);
 };
 (async () => {
+  if (!PHONE) { $("f").hidden = true; $("only").hidden = false; return; }
   if (!K) return fail("QR 코드를 다시 찍어 들어오십시오.");
   initSeal().then(send);
   try { words = JSON.parse(new TextDecoder().decode(await unlock("words"))); store.set("k", K); showTime(); } catch (e) { return fail(e.message === "net" ? "불러오지 못했습니다. 화면을 새로 고치십시오." : "주소가 올바르지 않습니다. QR 코드를 다시 찍으십시오."); }
