@@ -66,7 +66,7 @@ function settle_(d, now) {
 
 function view_(d, me, now) {
   const k = winKey(now);
-  const all = d.kids.map(x => ({ id: x.r[0], name: x.r[1], up: +x.r[3] || 0, main: +x.r[4] || 0, down: +x.r[5] || 0, win: wins_(x)[k] || 0, skin: isle_(x).skin, lv: (isle_(x).g || {}).lv || 1, kinds: Object.keys(bag_(x).own).length, on: !!x.r[2] }));
+  const all = d.kids.map(x => ({ id: x.r[0], name: x.r[1], up: +x.r[3] || 0, main: +x.r[4] || 0, down: +x.r[5] || 0, win: wins_(x)[k] || 0, skin: isle_(x).skin, lv: (isle_(x).g || {}).lv || 1, hs: (isle_(x).g || {}).hs || 0, kinds: Object.keys(bag_(x).own).length, on: !!x.r[2] }));
   const o = { ok: 1, now, all };
   if (me) o.me = { id: me.r[0], name: me.r[1], point: +me.r[7] || 0, g: bag_(me), box: boxes_(me), day: dayCount(wins_(me), k.slice(0, 10)), isle: isle_(me), news: J_(me.r[14], []) };
   return o;
@@ -149,7 +149,7 @@ const DO = {
     g.put = (Array.isArray(g.put) ? g.put : []).filter(p => Array.isArray(p) && itemOf(p[0]) && own[p[0]] && ["house", "deco"].includes(ITEMS[p[0]][0])).slice(0, 200).map(p => [p[0], n(p[1]), n(p[2]), p[3] ? 1 : 0]);
     g.land = (Array.isArray(g.land) ? g.land : []).filter(p => Array.isArray(p) && /^[a-z]$/.test(p[0])).slice(0, 400).map(p => [p[0], n(p[1]), n(p[2])]);
     g.live = (Array.isArray(g.live) ? g.live : []).filter(k => itemOf(k) && own[k] && ["mon", "rare"].includes(ITEMS[k][0])).slice(0, 40); g.t = Math.min(c(g.t) , now + 6e4); g.t = +q.g.t > 0 ? g.t : now;
-    ["lv", "s", "notes", "all", "done", "tut", "alt", "enc"].forEach(k => { if (k in g) g[k] = c(g[k]); }); old.g = g; const s = JSON.stringify(old); if (s.length > 30000) no_("섬이 너무 커서 저장하지 못했습니다.");
+    ["lv", "s", "notes", "all", "done", "tut", "alt", "enc", "hs", "seen"].forEach(k => { if (k in g) g[k] = c(g[k]); }); old.g = g; const s = JSON.stringify(old); if (s.length > 30000) no_("섬이 너무 커서 저장하지 못했습니다.");
     x.r[9] = s; d.touch(x); return { ok: 1, now };
   },
   visit(d, q, now, x) { const y = d.find(q.who); if (!y || boss_(y) && y !== x) no_("명단에 없는 학생입니다."); const v = isle_(y), g = v.g; return { ok: 1, name: y.r[1], isle: { skin: v.skin, bg: v.bg, g: g && { v: 2, t: g.t, s: g.s, land: g.land, put: g.put, live: g.live, lv: g.lv } } }; }

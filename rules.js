@@ -54,7 +54,7 @@ const SOON = [];
 const SETS = { "캠핑": ["h_cabin", "d_tent", "d_fire", "d_hammock"], "겨울": ["h_igloo", "d_snowman", "d_xmas", "s_skier"], "밴드": ["d_drum", "d_bench", "s_rocker", "m_corgi"], "숲속": ["h_cottage", "d_shroom", "d_pine", "d_apple"], "소풍": ["d_picnic", "d_swing", "d_flower", "d_sun"], "바닷가": ["d_palm", "h_light", "m_seal", "s_pirate"], "공연": ["h_stage", "d_speaker", "s_dj", "d_lamp"], "우주": ["s_astro", "m_robot", "s_wizard", "m_whale"], "동화": ["h_castle", "s_knight", "m_unicorn", "d_carousel"], "클래식": ["d_piano", "d_gramo", "m_fox", "s_maestro"] };
 // 모두가 처음부터 가진 것
 const FIRST = ["h_cottage", "d_apple", "d_flower", "d_lamp", "d_bench", "d_fence", "m_hamster"];
-const GACHA = { cost: 100, cost10: 900, every: 10, gift: 2, dayGoal: 5, twice: ["2026-12-29", "2026-12-30"], odds: [50, 35, 12, 3], pity: 20, dup: [5, 10, 25, 60], price: [25, 50, 120, 300], setBox: 2, place: 24 };
+const GACHA = { cost: 100, cost10: 900, every: 10, gift: 2, dayFirst: 1, dayGoal: 5, twice: ["2026-12-29", "2026-12-30"], odds: [50, 35, 12, 3], pity: 20, dup: [5, 10, 25, 60], price: [25, 50, 120, 300], setBox: 2, place: 24 };
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const itemOf = k => has(ITEMS, k) && !SOON.includes(k) ? ITEMS[k] : null;
 const pool = g => Object.keys(ITEMS).filter(k => ITEMS[k][2] === g && !SOON.includes(k));
@@ -62,7 +62,7 @@ const setsDone = own => Object.keys(SETS).filter(s => SETS[s].every(k => own[k])
 // 하루 5곡을 채운 날마다 상자 하나(대회 전날과 당일은 둘). wins는 { "날짜/구간": 횟수 }
 const dayCount = (wins, day) => Object.keys(wins).reduce((n, k) => n + (k.slice(0, 10) === day ? wins[k] : 0), 0);
 const dayBox = day => GACHA.twice.includes(day) ? 2 : 1;
-const dayBoxes = wins => [...new Set(Object.keys(wins).map(k => k.slice(0, 10)))].reduce((n, d) => n + (dayCount(wins, d) >= GACHA.dayGoal ? dayBox(d) : 0), 0);
+const dayBoxes = wins => [...new Set(Object.keys(wins).map(k => k.slice(0, 10)))].reduce((n, d) => { const c = dayCount(wins, d); return n + (c >= 1 ? GACHA.dayFirst : 0) + (c >= GACHA.dayGoal ? dayBox(d) : 0); }, 0);
 // 받은 상자 수: 첫 선물 + 10곡마다 하나 + 하루 목표 + 묶음 완성 보너스
 const boxesEarned = (total, own, wins) => GACHA.gift + Math.floor(total / GACHA.every) + dayBoxes(wins) + GACHA.setBox * setsDone(own);
 const G0 = () => ({ own: {}, shard: 0, pity: 0, opened: 0 });

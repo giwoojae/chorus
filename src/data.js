@@ -1,7 +1,7 @@
 // 섬 게임의 규칙과 자료. 화면을 모르는 순수 계산만 둔다(node로 시험한다)
 export const N = 20;                                   // 칸 수(가로세로)
 export const RAD = [3.7, 4.6, 5.5, 6.5, 7.6, 8.8];     // 땅 크기 단계별 반지름(칸)
-export const GROW = [{ lv: 2, cost: 200 }, { lv: 3, cost: 500 }, { lv: 5, cost: 1200 }, { lv: 7, cost: 2500 }, { lv: 9, cost: 5000 }];
+export const GROW = [150, 400, 900, 2500, 6000];       // 넓힐 때 드는 음표. 다른 조건은 없다
 export const LEVEL = [0, 45, 100, 180, 290, 440, 640, 900, 1250, 1700];
 export const edge = (a, s) => RAD[s] * (1 + .07 * Math.sin(3 * a + 1) + .045 * Math.sin(5 * a + 2.2) + .02 * Math.sin(9 * a));
 export const pos = i => i - N / 2 + .5, cellOf = x => Math.floor(x + N / 2);
@@ -38,36 +38,36 @@ export const swims = k => SWIM.has(k.slice(2));
 
 // 명당: need는 아이템, near는 땅 종류(가까이 몇 칸), any는 종류 머리글자
 export const SCENES = [
-  { id: "camp", n: "캠핑의 밤", need: ["d_tent", "d_fire"], h: "천막 앞에 타닥타닥 소리가 나면 완성입니다." },
-  { id: "picnic", n: "사과나무 아래 소풍", need: ["d_apple", "d_picnic"], h: "붉은 열매 그늘에 돗자리를 펴 보십시오." },
-  { id: "seat", n: "물가 연주석", need: ["d_bench"], near: { w: 2 }, h: "기타를 닮은 의자는 물소리를 좋아합니다." },
-  { id: "flowerlane", n: "꽃길 가로등", need: ["d_lamp"], near: { f: 2, p: 2 }, h: "꽃과 돌길 사이를 밝혀 보십시오." },
-  { id: "hedge", n: "꽃 울타리", need: ["d_fence", "d_flower"], h: "낮은 담장 곁에 꽃이 피면 좋겠습니다." },
-  { id: "mail", n: "편지 오는 길", need: ["d_post"], any: "h", near: { p: 2 }, h: "길을 따라 집 앞까지 소식이 옵니다." },
-  { id: "swing", n: "봄날의 그네", need: ["d_cherry", "d_swing"], h: "분홍 꽃잎 아래에서 흔들흔들." },
-  { id: "stars", n: "별 보는 자리", need: ["d_hammock", "d_lamp"], h: "누워서 쉬는 곳에 작은 불빛 하나." },
-  { id: "shroom", n: "버섯 마을", need: ["h_cottage", "d_shroom"], h: "지붕이 닮은 이웃을 불러 보십시오." },
-  { id: "forest", n: "숲속 음악감상실", need: ["d_gramo"], any2: ["d_pine", "d_apple", "d_cherry", "d_shroom"], h: "나팔에서 나온 소리가 나무 사이로 퍼집니다." },
-  { id: "bridge", n: "소리 나는 건널목", need: ["d_xylo"], near: { w: 3 }, h: "일곱 빛깔 건반을 밟고 물을 건넙니다." },
-  { id: "beach", n: "남쪽 바다", need: ["d_palm"], near: { w: 2, s: 2 }, h: "야자나무에 모래와 물이 있으면 됩니다." },
-  { id: "light", n: "등대와 모래톱", need: ["h_light"], near: { s: 2, w: 2 }, h: "불빛은 바닷가에 서 있어야 어울립니다." },
-  { id: "sunny", n: "해바라기 창가", need: ["d_sun"], any: "h", h: "창문을 열면 노란 얼굴들이 보입니다." },
-  { id: "mill", n: "바람 부는 언덕", need: ["h_mill", "d_sun"], h: "돌아가는 날개 아래 노란 밭이 있습니다." },
-  { id: "snow", n: "눈 내린 마을", need: ["h_igloo", "d_snowman"], h: "얼음집 곁에 둥근 친구를 세워 보십시오." },
-  { id: "eve", n: "성탄 전야", need: ["h_lodge", "d_xmas"], h: "눈 덮인 산장 앞 별 달린 나무." },
-  { id: "pines", n: "눈밭의 소나무", need: ["d_pine"], near: { i: 3 }, h: "사철 푸른 나무를 하얀 땅에." },
-  { id: "cabin", n: "통나무집의 저녁", need: ["h_cabin", "d_fire"], h: "나무로 지은 집 앞에 불을 피웁니다." },
-  { id: "band", n: "밴드 연습실", need: ["d_drum", "d_gramo"], h: "두드리는 것과 틀어 놓는 것." },
-  { id: "recital", n: "마루 위의 독주회", need: ["d_piano"], near: { d: 3 }, h: "하얀 건반은 나무 바닥에서 가장 잘 울립니다." },
-  { id: "fest", n: "섬 음악 축제", need: ["h_stage", "d_speaker"], h: "무대에 큰 소리를 더하십시오." },
-  { id: "park", n: "놀이공원", need: ["d_carousel", "d_balloon"], h: "돌아가는 것과 떠오르는 것." },
-  { id: "plaza", n: "분수 광장", need: ["d_fountain"], near: { p: 4 }, h: "물줄기 둘레를 돌로 깔아 보십시오." },
-  { id: "royal", n: "왕실 정원", need: ["h_castle", "d_fountain"], h: "금빛 지붕 앞에 물줄기가 솟습니다." },
-  { id: "hall", n: "명예의 전당", need: ["d_statue", "d_piano"], h: "금빛 음표가 연주자를 지켜봅니다." },
-  { id: "sky", n: "구름 위 폭포", need: ["h_cloud", "d_rainbow"], h: "하늘 궁전에서 무지개가 쏟아집니다." },
-  { id: "tree", n: "나무 위 놀이터", need: ["h_tree", "d_swing"], h: "높은 집 아래에서 발을 구릅니다." },
-  { id: "lily", n: "연못가의 쉼터", need: ["d_pond", "d_bench"], h: "잎이 떠 있는 곳을 바라보며 앉습니다." },
-  { id: "boom", n: "길거리 공연", need: ["h_boombox", "d_drum"], h: "커다란 카세트 옆에서 두드립니다." }
+  { id: "camp", n: "캠핑장", need: ["d_tent", "d_fire"], h: "텐트 옆에 불이 필요합니다." },
+  { id: "picnic", n: "사과나무 소풍", need: ["d_apple", "d_picnic"], h: "사과나무 밑에 앉을 자리를 놓습니다." },
+  { id: "seat", n: "물가 벤치", need: ["d_bench"], near: { w: 2 }, h: "기타 벤치를 물 가까이에 둡니다." },
+  { id: "flowerlane", n: "꽃길 가로등", need: ["d_lamp"], near: { f: 2, p: 2 }, h: "가로등 둘레에 꽃밭과 돌길을 깝니다." },
+  { id: "hedge", n: "꽃 울타리", need: ["d_fence", "d_flower"], h: "울타리 옆에 꽃을 심습니다." },
+  { id: "mail", n: "집 앞 우체통", need: ["d_post"], any: "h", near: { p: 2 }, h: "집 앞에 우체통을 세우고 돌길을 깝니다." },
+  { id: "swing", n: "벚꽃 그네", need: ["d_cherry", "d_swing"], h: "벚꽃나무 옆에 탈것을 놓습니다." },
+  { id: "stars", n: "해먹 쉼터", need: ["d_hammock", "d_lamp"], h: "해먹 옆에 가로등을 세웁니다." },
+  { id: "shroom", n: "버섯 마을", need: ["h_cottage", "d_shroom"], h: "버섯지붕 집 옆에 같은 모양을 놓습니다." },
+  { id: "forest", n: "숲속 축음기", need: ["d_gramo"], any2: ["d_pine", "d_apple", "d_cherry", "d_shroom"], h: "축음기 옆에 나무가 필요합니다." },
+  { id: "bridge", n: "실로폰 다리", need: ["d_xylo"], near: { w: 3 }, h: "실로폰 다리는 물 위에 놓습니다." },
+  { id: "beach", n: "야자수 해변", need: ["d_palm"], near: { w: 2, s: 2 }, h: "야자나무 둘레에 모래와 물을 깝니다." },
+  { id: "light", n: "바닷가 등대", need: ["h_light"], near: { s: 2, w: 2 }, h: "등대집 둘레에 모래와 물을 깝니다." },
+  { id: "sunny", n: "해바라기 마당", need: ["d_sun"], any: "h", h: "집 옆에 해바라기를 심습니다." },
+  { id: "mill", n: "풍차 언덕", need: ["h_mill", "d_sun"], h: "풍차집 옆에 노란 꽃밭이 필요합니다." },
+  { id: "snow", n: "눈사람 마을", need: ["h_igloo", "d_snowman"], h: "이글루 옆에 눈으로 만든 것을 놓습니다." },
+  { id: "eve", n: "크리스마스 마당", need: ["h_lodge", "d_xmas"], h: "크리스마스 산장 앞에 트리를 세웁니다." },
+  { id: "pines", n: "눈밭 소나무", need: ["d_pine"], near: { i: 3 }, h: "소나무 둘레에 눈밭을 깝니다." },
+  { id: "cabin", n: "통나무집 모닥불", need: ["h_cabin", "d_fire"], h: "통나무집 앞에 불을 피웁니다." },
+  { id: "band", n: "밴드 연습실", need: ["d_drum", "d_gramo"], h: "드럼 옆에 옛날 음악 기계를 놓습니다." },
+  { id: "recital", n: "피아노 무대", need: ["d_piano"], near: { d: 3 }, h: "피아노 둘레에 나무 마루를 깝니다." },
+  { id: "fest", n: "야외 콘서트", need: ["h_stage", "d_speaker"], h: "공연장 옆에 큰 스피커를 놓습니다." },
+  { id: "park", n: "놀이공원", need: ["d_carousel", "d_balloon"], h: "회전목마 옆에 하늘을 나는 것을 놓습니다." },
+  { id: "plaza", n: "분수 광장", need: ["d_fountain"], near: { p: 4 }, h: "분수 둘레에 돌길을 깝니다." },
+  { id: "royal", n: "성 앞 분수", need: ["h_castle", "d_fountain"], h: "황금 성 앞에 분수를 놓습니다." },
+  { id: "hall", n: "황금 연주회장", need: ["d_statue", "d_piano"], h: "황금 음표상 옆에 피아노를 놓습니다." },
+  { id: "sky", n: "구름 폭포", need: ["h_cloud", "d_rainbow"], h: "구름 궁전 옆에 무지개가 필요합니다." },
+  { id: "tree", n: "나무 놀이터", need: ["h_tree", "d_swing"], h: "트리하우스 옆에 탈것을 놓습니다." },
+  { id: "lily", n: "연못 벤치", need: ["d_pond", "d_bench"], h: "연못 옆에 앉을 곳을 놓습니다." },
+  { id: "boom", n: "길거리 공연", need: ["h_boombox", "d_drum"], h: "붐박스 하우스 옆에 두드리는 악기를 놓습니다." }
 ];
 
 export const START = () => ({
@@ -122,15 +122,15 @@ export const yieldOf = (st, k) => 1 + Math.floor(hearts((st.fr[k] || {}).x || 0)
 
 // 부탁: 지금 할 수 있는 것만 낸다. o = { own, gradeOf, name, rnd }
 export function makeReq(st, o) {
-  const R = o.rnd || Math.random, pick = a => a[Math.floor(R() * a.length)], who = pick(st.live.length ? st.live : ["m_hamster"]), has = new Set(st.req.map(r => r.k + (r.a || ""))), L = [];
+  const R = o.rnd || Math.random, pick = a => a[Math.floor(R() * a.length)], who = pick(st.live.length ? st.live : ["m_hamster"]), has = new Set(st.req.map(r => r.k + (r.a || ""))), L = [], W = st.rw || {};   // rw: 이미 보상을 준 것. 놓았다 치우는 것으로 다시 받지 못한다
   const decos = Object.keys(o.own).filter(k => k[0] === "d" || k[0] === "h"), unput = decos.filter(k => !st.put.some(p => p[0] === k));
-  for (const k of unput) L.push({ k: "put", a: k, t: `${o.name(k)} 놓기`, w: 3 });
-  const open = SCENES.filter(s => !st.scenes.includes(s.id) && s.need.every(k => o.own[k]) && Object.keys(s.near || {}).every(t => LAND[t].lv <= st.lv)); for (const s of open) L.push({ k: "scene", a: s.id, t: `명당 찾기: ${s.h}`, w: 5, r: 120 });
-  for (const t of Object.keys(LAND)) if (t !== "g" && LAND[t].lv <= st.lv) { const n = st.land.filter(x => x[0] === t).length; if (n < 24) L.push({ k: "land", a: t, n: n + 4 + Math.floor(R() * 4), t: "", w: 1 }); }
-  L.push({ k: "pet", n: Math.min(5, 2 + st.live.length), c: 0, t: "", w: 2 }, { k: "note", n: 40 + 20 * st.lv, c: 0, t: "", w: 2 }, { k: "combo", n: 20 + 10 * Math.floor(R() * 4), t: "", w: 2 }, { k: "song", n: 1, c: 0, t: "", w: 2 }, { k: "vibe", n: Math.ceil((o.vibe + 15) / 5) * 5, t: "", w: 1 });
+  for (const k of unput) if (!W["put" + k]) L.push({ k: "put", a: k, t: `${o.name(k)} 놓기`, w: 3 });
+  const open = SCENES.filter(s => !st.scenes.includes(s.id) && s.need.every(k => o.own[k]) && Object.keys(s.near || {}).every(t => LAND[t].lv <= st.lv)); for (const s of open) L.push({ k: "scene", a: s.id, t: `명당 만들기: ${s.h}`, w: 5, r: 120 });
+  for (const t of Object.keys(LAND)) if (t !== "g" && LAND[t].lv <= st.lv) { const n = st.land.filter(x => x[0] === t).length; if (n < 24) L.push({ k: "land", a: t, n: Math.max(n, W["land" + t] || 0) + 4 + Math.floor(R() * 4), t: "", w: 1 }); }
+  L.push({ k: "pet", n: Math.max(1, Math.min(5, st.live.length)), c: 0, t: "", w: 2 }, { k: "note", n: 40 + 20 * st.lv, c: 0, t: "", w: 2 }, { k: "kill", n: 60 + 20 * Math.floor(R() * 5), c: 0, t: "", w: 2 }, { k: "song", n: 1, c: 0, t: "", w: 2 }, { k: "vibe", n: Math.ceil((Math.max(o.vibe, W.vibe || 0) + 15) / 5) * 5, t: "", w: 1 });
   const v = L.filter(r => !has.has(r.k + (r.a || ""))); if (!v.length) return null; let x = R() * v.reduce((n, r) => n + r.w, 0), r = v[0]; for (const q of v) { x -= q.w; if (x <= 0) { r = q; break; } }
-  delete r.w; r.t ||= { land: () => `${LAND[r.a].n} ${r.n}칸 만들기`, pet: () => `친구 ${r.n}마리 쓰다듬기`, note: () => `음표 ${r.n}개 줍기`, combo: () => `무대에서 ${r.n}번 이어 치기`, song: () => "노래 한 곡 끝까지 듣기", vibe: () => `분위기 ${r.n}점 만들기` }[r.k]();
-  r.who = who; r.r ||= { put: 60, land: 50, pet: 40, note: 60, combo: 90, song: 100, vibe: 80 }[r.k]; return r;
+  delete r.w; r.t ||= { land: () => `${LAND[r.a].n} ${r.n}칸 만들기`, pet: () => `몬스터 ${r.n}마리 쓰다듬기`, note: () => `음표 ${r.n}개 줍기`, kill: () => `출격해서 적 ${r.n}마리 잡기`, song: () => "노래 한 곡 끝까지 듣기", vibe: () => `꾸미기 점수 ${r.n}점 넘기기` }[r.k]();
+  r.who = who; r.r ||= { put: 60, land: 50, pet: 40, note: 60, kill: 90, song: 100, vibe: 80 }[r.k]; return r;
 }
 export function reqDone(st, r, v) {
   if (r.k === "put") return st.put.some(p => p[0] === r.a); if (r.k === "scene") return st.scenes.includes(r.a); if (r.k === "land") return st.land.filter(x => x[0] === r.a).length >= r.n;
@@ -139,5 +139,5 @@ export function reqDone(st, r, v) {
 // 저장된 것을 읽을 때 가진 것과 범위를 확인한다
 export function clean(st, own) {
   const s = Object.assign(START(), st && st.v === 2 ? st : {}); s.s = Math.max(0, Math.min(5, s.s | 0)); s.land = s.land.filter(x => LAND[x[0]] && inLand(x[1], x[2], s.s));
-  const put = s.put; s.put = []; for (const p of put) if (own[p[0]] && canPut(s, p[0], p[1], p[2])) s.put.push(p); s.live = [...new Set(s.live)].filter(k => own[k]); return s;
+  s.req = (s.req || []).filter(r => r.k !== "combo"); const put = s.put; s.put = []; for (const p of put) if (own[p[0]] && canPut(s, p[0], p[1], p[2])) s.put.push(p); s.live = [...new Set(s.live)].filter(k => own[k]); return s;
 }

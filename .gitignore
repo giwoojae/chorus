@@ -1,2 +1,7 @@
 *.txt
 song.mp3
+
+.cross-review/
+.cursor-delegate/
+.gpt-delegate/
+AGENTS.md

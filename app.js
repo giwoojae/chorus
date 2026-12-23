@@ -194,7 +194,8 @@ function paint() {
   const sd = Object.keys(SETS).filter(s => SETS[s].every(k => g.own[k])), sk = "sets" + me.id, was = store.get(sk) || [], nw = sd.filter(s => !was.includes(s));
   if (nw.length && $("reveal").hidden) { store.set(sk, sd); toast(`${nw.join(", ")} 묶음을 완성해 상자 ${nw.length * GACHA.setBox}개를 받았습니다.`); }
   const need = GACHA.dayGoal - me.day, db = dayBox(winKey(now()).slice(0, 10)), soon = need > 0 && need <= left;
-  $("boxt").textContent = `${me.box ? `상자 ${me.box}개 있음, ` : ""}${soon ? `오늘 ${GACHA.dayGoal}곡 상자${db > 1 ? " " + db + "개" : ""}까지 ${need}곡` : `다음 상자까지 ${left}곡`}`; $("boxb").style.width = (soon ? me.day / GACHA.dayGoal : (GACHA.every - left) / GACHA.every) * 100 + "%";
+  const first = !me.day && left > 1;
+  $("boxt").textContent = `${me.box ? `상자 ${me.box}개 있음, ` : ""}${first ? "오늘 첫 곡을 들으면 상자 1개" : soon ? `오늘 ${GACHA.dayGoal}곡 상자${db > 1 ? " " + db + "개" : ""}까지 ${need}곡` : `다음 상자까지 ${left}곡`}`; $("boxb").style.width = (soon ? me.day / GACHA.dayGoal : (GACHA.every - left) / GACHA.every) * 100 + "%";
   tickUI(); if (view === "rank") paintRank(); if (view === "draw") paintDraw(); if (view === "book") paintBook();
 }
 function rankInfo(clock) {
@@ -203,7 +204,7 @@ function rankInfo(clock) {
 function paintRank() {
   for (const b of $("rseg").children) b.classList.toggle("on", b.dataset.r === rseg);
   const f = rseg === "win" ? x => x.win : tot, r = ranked(all, f), pay = rseg === "win" ? RULE.win : RULE.daily, rest = all.filter(x => !f(x)).sort((x, y) => tot(y) - tot(x));
-  html("rlist", [...r, ...rest.map(x => ({ x, n: 0, r: 0 }))].map(o => `<li><button data-who="${esc(o.x.id)}" class="${o.x.id === me.id ? "me" : ""}"><span class="r t">${o.r || "-"}</span><img src="${pic(ITEMS[o.x.skin] ? o.x.skin : "s_a")}" alt="" loading="lazy"><span>${esc(o.x.name)}<em>${rseg === "win" ? `섬 레벨 ${o.x.lv || 1}, 누적 ${tot(o.x)}곡` : `위 ${o.x.up}, 주음 ${o.x.main}, 아래 ${o.x.down}`}</em></span><span class="c t num">${o.n}<em>${o.r && pay[o.r - 1] ? pay[o.r - 1] + "포인트" : ""}</em></span></button></li>`).join(""));
+  html("rlist", [...r, ...rest.map(x => ({ x, n: 0, r: 0 }))].map(o => `<li><button data-who="${esc(o.x.id)}" class="${o.x.id === me.id ? "me" : ""}"><span class="r t">${o.r || "-"}</span><img src="${pic(ITEMS[o.x.skin] ? o.x.skin : "s_a")}" alt="" loading="lazy"><span>${esc(o.x.name)}<em>${rseg === "win" ? `누적 ${tot(o.x)}곡, 섬 레벨 ${o.x.lv || 1}${o.x.hs ? `, 출격 ${o.x.hs}단계` : ""}` : `위 ${o.x.up}, 주음 ${o.x.main}, 아래 ${o.x.down}`}</em></span><span class="c t num">${o.n}<em>${o.r && pay[o.r - 1] ? pay[o.r - 1] + "포인트" : ""}</em></span></button></li>`).join(""));
 }
 const cost = n => n === 10 ? GACHA.cost10 : GACHA.cost;
 function paintDraw() {
@@ -226,7 +227,7 @@ function sheet(h) { $("sheet").innerHTML = `<div>${h}</div>`; $("sheet").hidden 
 const shut = () => { $("sheet").hidden = true; window.onSheet = null; };
 function detail(k) {
   const [kd, nm, gr] = ITEMS[k], own = gr < 0 || me.g.own[k], c = GACHA.price[gr];
-  sheet(`<img class="pic ${own ? "" : "no"}" src="${pic(k)}" alt=""><h2 class="t">${nm}</h2><p><span class="tag" style="--c:${GC(gr)}">${gr < 0 ? "기본" : GRADES[gr]}</span> ${KINDS[kd]}</p>${!own ? `<button class="btn t" data-pick="${k}" ${me.g.shard >= c ? "" : "disabled"}>조각 ${c}개로 데려오기</button><p class="small">가진 조각 ${me.g.shard}개</p>` : kd === "skin" ? (k === skins() ? `<p>지금 쓰고 있는 모습입니다.</p>` : `<button class="btn t" data-skin="${k}">이 모습으로 바꾸기</button>`) : kd === "bg" ? (k === isl().bg ? `<p>지금 쓰고 있는 배경입니다.</p>` : `<button class="btn t" data-bg="${k}">이 배경으로 바꾸기</button>`) : `<p class="small">내 섬의 꾸미기에서 놓을 수 있습니다.</p>`}<button class="quiet" data-x>닫기</button>`);
+  sheet(`<img class="pic ${own ? "" : "no"}" src="${pic(k)}" alt=""><h2 class="t">${nm}</h2><p><span class="tag" style="--c:${GC(gr)}">${gr < 0 ? "기본" : GRADES[gr]}</span> ${KINDS[kd]}</p>${!own ? `<button class="btn t" data-pick="${k}" ${me.g.shard >= c ? "" : "disabled"}>조각 ${c}개로 받기</button><p class="small">가진 조각 ${me.g.shard}개</p>` : kd === "skin" ? (k === skins() ? `<p>지금 쓰고 있는 모습입니다.</p>` : `<button class="btn t" data-skin="${k}">이 모습으로 바꾸기</button>`) : kd === "bg" ? (k === isl().bg ? `<p>지금 쓰고 있는 배경입니다.</p>` : `<button class="btn t" data-bg="${k}">이 배경으로 바꾸기</button>`) : `<p class="small">내 섬의 꾸미기에서 놓을 수 있습니다.</p>`}<button class="quiet" data-x>닫기</button>`);
 }
 async function busy(b, q) { b.disabled = true; const r = await call(q); b.disabled = false; if (!r.ok) toast(r.say); return r.ok && r; }
 $("sheet").onclick = async e => {
@@ -294,7 +295,7 @@ const fail = m => { $("err").textContent = m || ""; $("err").hidden = !m; };
 function inside(r) {
   if (S.name && S.name !== me.name) swap(me.name); S.name = me.name; save();
   $("enter").hidden = true; $("app").hidden = false; GAME.Isle.boot(); go("isle"); load(); flush(); if (S.awayFrom) { started = true; net = connectAll(() => send(), tickUI); comeBack(); }
-  if (me.isle.skin === "s_a" && !store.get("picked")) sheet(`<h2 class="t">내 모습 고르기</h2><p>섬과 랭킹에 나오는 나입니다. 나중에 뽑기로 더 얻을 수 있습니다.</p><div class="three">${["s_a", "s_b", "s_c"].map(k => `<button data-skin="${k}"><img src="${pic(k)}" alt=""><br>${ITEMS[k][1]}</button>`).join("")}</div>`);
+  if (me.isle.skin === "s_a" && !store.get("picked")) sheet(`<h2 class="t">내 모습 고르기</h2><p>섬과 랭킹에 보일 모습입니다. 다른 모습은 뽑기에서 나옵니다.</p><div class="three">${["s_a", "s_b", "s_c"].map(k => `<button data-skin="${k}"><img src="${pic(k)}" alt=""><br>${ITEMS[k][1]}</button>`).join("")}</div>`);
 }
 $("nm").onchange = () => { const t = $("nm").value === "master"; $("pin").maxLength = t ? 40 : 4; $("pin").inputMode = t ? "text" : "numeric"; const x = names.find(n => n[0] === $("nm").value), first = x && !x[2]; $("pin2w").hidden = !first; $("pinl").textContent = t ? "선생님 비밀번호" : first ? "앞으로 쓸 비밀번호 숫자 4자리" : "비밀번호 숫자 4자리"; $("pin").value = $("pin2").value = ""; fail(); };
 $("f").onsubmit = async e => {

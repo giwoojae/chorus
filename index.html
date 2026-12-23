@@ -4,14 +4,14 @@
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#14123a"><title>나로월드2</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="app.css?v=10"><link rel="stylesheet" href="game.css?v=10">
+<link rel="stylesheet" href="app.css?v=11"><link rel="stylesheet" href="game.css?v=11">
 </head><body>
 <main id="enter">
  <h1 class="logo" aria-label="나로월드2, 나로부터 시작되리"><svg viewBox="0 0 356 226" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#ffe98a"/><stop offset="1" stop-color="#ffb11f"/></linearGradient><linearGradient id="lgw" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="104"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#ffe98a"/><stop offset="1" stop-color="#ffab14"/></linearGradient><linearGradient id="lg2" x1="0" x2="1"><stop offset="0" stop-color="#ff7aa8"/><stop offset=".45" stop-color="#ff3f6d"/><stop offset="1" stop-color="#b3184f"/></linearGradient><linearGradient id="lg3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6b0"/><stop offset=".4" stop-color="#ffb11f"/><stop offset="1" stop-color="#ff3f6d00"/></linearGradient></defs>
   <g transform="translate(71 1) scale(1.04)"><g class="fire"><path d="M190 158q-2 26 21 50 23-24 21-50z" fill="url(#lg3)"/></g>
   <g stroke="#14123a" stroke-width="7" stroke-linejoin="round"><path d="M181 108l-22 30 4 24 26-12zM241 108l22 30-4 24-26-12z" fill="#5a2be0"/><path d="M211 4c30 24 42 66 36 118l-10 36h-52l-10-36c-6-52 6-94 36-118z" fill="url(#lg2)"/><path d="M211 4c13 10 22 24 28 41h-56c6-17 15-31 28-41z" fill="#fff"/><path d="M189 158h44l-5 14h-34z" fill="#8f86d8"/></g><text x="211" y="134" font-family="Black Han Sans,sans-serif" font-size="92" stroke="#14123a" stroke-width="13" stroke-linejoin="round" paint-order="stroke" text-anchor="middle" fill="#fff">2</text></g>
   <g fill="none" stroke-linecap="square" stroke-linejoin="miter"><g stroke-linejoin="round" stroke-linecap="round"><path transform="translate(14 8)" d="M10 12V78H46M70 8V90M70 46H88" stroke="#14123a" stroke-width="31"/><path transform="translate(118 8)" d="M12 12H82V31H12V50H84M47 50V82M6 84H90" stroke="#14123a" stroke-width="30"/><path transform="translate(14 106)" d="M30 6C46 6 52 11 52 16.500S46 27 30 27 8 22 8 16.500 14 6 30 6ZM4 38H54M27 38V54M60 53H80M80 8V55M16 71H80V87H16V103H84" stroke="#14123a" stroke-width="27.5"/><path transform="translate(118 106)" d="M82 16H14V58H84M6 96H92" stroke="#14123a" stroke-width="31"/></g><path transform="translate(14 8)" d="M10 12V78H46M70 8V90M70 46H88" stroke="url(#lgw)" stroke-width="14"/><path transform="translate(118 8)" d="M12 12H82V31H12V50H84M47 50V82M6 84H90" stroke="url(#lgw)" stroke-width="13"/><path transform="translate(14 106)" d="M30 6C46 6 52 11 52 16.500S46 27 30 27 8 22 8 16.500 14 6 30 6ZM4 38H54M27 38V54M60 53H80M80 8V55M16 71H80V87H16V103H84" stroke="url(#lgw)" stroke-width="10.5"/><path transform="translate(118 106)" d="M82 16H14V58H84M6 96H92" stroke="url(#lgw)" stroke-width="14"/></g></svg><span>나로부터 시작되리</span></h1>
- <p>우리 반이 노래를 들을 때마다 하늘 섬이 100미터씩 떠오릅니다. 우주까지 함께 올라가 봅시다.</p>
+ <p>한 곡을 끝까지 들으면 우리 반 섬이 100미터 올라갑니다. 듣는 동안 몬스터와 출격해 음표를 모으고, 그 음표로 섬을 꾸밉니다.</p>
  <form id="f">
   <label for="nm">이름</label><select id="nm"><option value="">불러오는 중</option></select>
   <label for="pin" id="pinl">비밀번호 숫자 4자리</label><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
@@ -27,31 +27,33 @@
  <section id="v-isle" hidden><canvas id="cv"></canvas><div id="ilab"></div><div id="ifx"></div>
   <div class="itop"><div id="ilv"></div><div class="iright"><div class="pill num note"><i class="nt"></i><span id="inote">0</span></div><button id="ialt"></button></div></div>
   <div id="ireq"></div>
-  <div class="tools"><button id="bbook"><i class="k-book"></i>명당<em></em></button><button id="bgrow"><i class="k-grow"></i>넓히기</button><button id="bskin"><i class="k-skin"></i>모습</button><button id="ishy"><i class="k-eye"></i>구경</button><button class="encb" hidden><i class="k-box"></i>앙코르<em></em></button></div>
+  <div class="tools"><button id="bbook"><i class="k-book"></i>명당<em></em></button><button id="bgrow"><i class="k-grow"></i>넓히기<em></em></button><button id="bskin"><i class="k-skin"></i>모습</button><button id="ishy"><i class="k-eye"></i>구경</button><button class="encb" hidden><i class="k-box"></i>앙코르<em></em></button></div>
   <div id="itut" hidden></div><div id="icard" hidden></div><div id="isay"></div>
-  <div id="isel" hidden><button id="iflip">뒤집기</button><button id="idel">가방에</button></div>
-  <div class="ibot"><div id="imini"><div><b id="ilyr" class="t"></b><div class="bar"><i id="ibarp"></i></div></div><button class="quiet" id="iplay">노래 켜기</button></div><button class="btn t blue" id="bstage">무대</button><button class="btn t" id="bedit">꾸미기</button><button class="btn t" id="ihome">내 섬으로</button></div>
-  <div id="ied" hidden><div class="etop"><button class="quiet" id="iundo" disabled>되돌리기</button><button class="btn t" id="idone">다 했습니다</button></div><div id="itabs"></div><div id="itray"></div></div>
+  <div id="isel" hidden><button id="iflip">뒤집기</button><button id="idel">치우기</button></div>
+  <div class="ibot"><div id="imini"><div><b id="ilyr" class="t"></b><div class="bar"><i id="ibarp"></i></div></div><button class="quiet" id="iplay">노래 켜기</button></div><button class="btn t blue" id="bstage">출격</button><button class="btn t" id="bedit">꾸미기</button><button class="btn t" id="ihome">내 섬으로</button></div>
+  <div id="ied" hidden><div class="etop"><button class="quiet" id="iundo" disabled>되돌리기</button><button class="btn t" id="idone">완료</button></div><div id="itabs"></div><div id="itray"></div></div>
  </section>
- <section id="v-play" hidden><canvas id="sg"></canvas>
-  <div class="stop"><div id="win"></div><button class="quiet" id="spause">멈추기</button><b id="sscore" class="t num">0</b></div>
+ <section id="v-play" hidden><canvas id="sg"></canvas><i id="ssafe"></i>
+  <div class="stop"><div id="win"></div></div><button class="encb big" hidden><i class="k-box"></i>앙코르 상자<em></em></button>
   <div id="ly" aria-live="off"><p id="l0"></p><p class="t" id="l1"></p><p id="l2"></p></div>
-  <div id="sres" hidden></div><button class="encb big" hidden><i class="k-box"></i>앙코르 상자<em></em></button>
-  <div id="sdock"><p class="small mid" id="sbest"></p><div class="seg" id="slv" role="group" aria-label="무대 난이도"></div>
+  <button id="sult" aria-label="앙코르"><b class="t">앙코르</b></button><button class="quiet" id="spause">멈추기</button>
+  <div id="shold" hidden><b class="t">잠깐 멈췄습니다</b><button class="btn t" id="sback">이어 하기</button><button class="quiet" id="squit">그만하고 음표 받기</button></div>
+  <div id="cards" hidden></div><div id="sres" hidden></div>
+  <div id="sdock"><div id="sstage"></div><div id="steam"></div><button class="btn t" id="sgo">출격</button>
   <div id="parts" role="group" aria-label="파트"></div>
   <div id="modes" role="group" aria-label="듣는 방식"></div>
-  <div class="card"><div class="between"><span id="boxt"></span><b id="s3"></b></div><div class="bar"><i id="boxb"></i></div></div><p class="small mid" id="net" role="status"></p></div>
-  <div class="sctl"><div class="prog"><i id="arc"></i></div><div class="ctl"><span id="time" class="num">0:00</span><button class="btn t" id="play">듣기 시작</button><button class="quiet" id="end">마치기</button></div></div>
+  <div class="card"><div class="between"><span id="boxt"></span><b id="s3"></b></div><div class="bar"><i id="boxb"></i></div></div></div>
+  <div class="sctl"><div class="prog"><i id="arc"></i></div><div class="ctl"><span id="time" class="num">0:00</span><button class="quiet" id="play">듣기 시작</button><button class="quiet" id="end">마치기</button></div><p class="small mid" id="net" role="status"></p></div>
  </section>
  <section id="v-rank" hidden><h2 class="t">랭킹</h2><div class="seg" id="rseg"><button data-r="win">이번 구간</button><button data-r="tot">누적</button></div><p class="small" id="rinfo"></p><ol id="rlist"></ol></section>
  <section id="v-draw" hidden><div id="chest"></div><div class="dcol"><h2 class="t">붐박스 뽑기</h2><p class="chip" id="pity"></p><div class="grow"></div><div id="dbtn"></div><div class="odds" id="odds"></div><p class="small mid" id="dnote"></p></div></section>
  <section id="v-book" hidden><div class="between"><h2 class="t">도감</h2><div class="pill num"><i class="gem"></i><span id="shard">0</span></div></div><p class="small" id="binfo"></p><div class="seg" id="bseg"></div><div id="blist"></div></section>
- <nav id="nav"><button data-v="isle">섬</button><button data-v="play">무대</button><button data-v="draw">뽑기</button><button data-v="book">도감</button><button data-v="rank">랭킹</button></nav>
+ <nav id="nav"><button data-v="isle">섬</button><button data-v="play">출격</button><button data-v="draw">뽑기</button><button data-v="book">도감</button><button data-v="rank">랭킹</button></nav>
 </div>
 <div id="reveal" role="dialog" aria-modal="true" aria-label="뽑기 결과" hidden></div>
 <div id="sheet" role="dialog" aria-modal="true" hidden></div>
 <div id="over" role="alertdialog" aria-labelledby="ot" hidden><div><h2 class="t" id="ot"></h2><p id="od"></p><button class="btn t" id="back">이어 듣기</button></div></div>
 <div id="toast" role="status"></div>
 <audio id="a" loop playsinline></audio>
-<script src="mqtt.min.js"></script><script src="config.js?v=10"></script><script src="core.js?v=10"></script><script src="rules.js?v=10"></script><script src="game.js?v=10"></script><script src="app.js?v=10"></script>
+<script src="mqtt.min.js"></script><script src="config.js?v=11"></script><script src="core.js?v=11"></script><script src="rules.js?v=11"></script><script src="game.js?v=11"></script><script src="app.js?v=11"></script>
 </body></html>
