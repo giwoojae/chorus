@@ -19,6 +19,10 @@ export const weaponOf = k => KIND[k.slice(2)] || "note";
 const PASS = {
   atk: ["공격력", "모든 공격이 15% 세집니다"], spd: ["공격 속도", "공격이 12% 자주 나갑니다"], mov: ["걸음", "10% 빨리 움직입니다"], hp: ["체력", "최대 체력이 25 늘고 40 회복합니다"], mag: ["자석", "음표를 40% 먼 곳에서 끌어옵니다"], cri: ["급소", "두 배로 아픈 공격이 8% 더 나옵니다"], big: ["크기", "공격 범위가 12% 넓어집니다"]
 };
+// 단계마다 유리한 무기 둘. 구하기 쉬운 것과 드문 것을 짝지어 여러 종류를 모을 이유를 만든다
+const FAV = [["note", "rang"], ["fan", "bolt"], ["orbit", "bomb"], ["ring", "note"], ["rang", "beam"], ["fan", "bomb"], ["orbit", "bolt"], ["ring", "beam"]], FAVX = 1.5;
+export const favOf = n => FAV[(n - 1) % FAV.length];
+const suits = (k, n) => favOf(n).includes(weaponOf(k)), effOf = (k, n) => powOf(k) * (suits(k, n) ? FAVX : 1), dex = () => mine().length;   // 도감: 몬스터 한 종류마다 모든 공격 1%
 export const TRAIN = { a: ["공격력", 6], h: ["체력", 8], s: ["걸음", 2], m: ["자석", 10] }, trainCost = l => Math.round(40 * 1.32 ** l / 5) * 5, TMAX = 20;
 const FOE = {
   blob: { hp: 8, sp: 44, r: 15, d: 8, s: 44, x: 1 }, bat: { hp: 6, sp: 82, r: 13, d: 6, s: 46, x: 1, fly: 1 }, rock: { hp: 42, sp: 29, r: 25, d: 16, s: 72, x: 4 },
@@ -50,8 +54,8 @@ function ground(k) {   // 한 장을 뒤집어 이어 붙여 이음매를 없앤
 /* ---------- 한 판 ---------- */
 export function begin(n = stage, sim) {
   const T = team(); stage = n; const hp = Math.round(100 * (1 + tr("h")));
-  G = { sim, n, t: 0, x: 0, y: 0, hp, max: hp, lv: 1, xp: 0, kill: 0, inv: 0, ult: 0, got: 0, foes: [], shots: [], bad: [], gems: [], fx: [], tx: [], zone: [], spawn: 0, half: 0, elite: 0, boss: null, over: "", shake: 0, hurt: 0, face: 1, walk: 0, dx: 0, dy: 0, hot: 0, up: 0, pick: null, end: 0, trail: [],
-    p: { atk: 0, spd: 0, mov: 0, hp: 0, mag: 0, cri: 0, big: 0 }, hard: 1.17 ** (n - 1), dmg: n === 1 ? .75 : 1.09 ** (n - 1), w: [{ k: me.isle.skin, me: 1, t: "note", lv: 1, cd: 0, pow: 1, x: 0, y: 0 }, ...T.map((k, i) => ({ k, t: weaponOf(k), lv: 1, cd: i, pow: powOf(k), x: -30 + i * 30, y: 30, a: 0 }))] };
+  G = { sim, n, dex: 1 + dex() / 100, t: 0, x: 0, y: 0, hp, max: hp, lv: 1, xp: 0, kill: 0, inv: 0, ult: 0, got: 0, foes: [], shots: [], bad: [], gems: [], fx: [], tx: [], zone: [], spawn: 0, half: 0, elite: 0, boss: null, over: "", shake: 0, hurt: 0, face: 1, walk: 0, dx: 0, dy: 0, hot: 0, up: 0, pick: null, end: 0, trail: [],
+    p: { atk: 0, spd: 0, mov: 0, hp: 0, mag: 0, cri: 0, big: 0 }, hard: 1.17 ** (n - 1), dmg: n === 1 ? .75 : 1.09 ** (n - 1), w: [{ k: me.isle.skin, me: 1, t: "note", lv: 1, cd: 0, pow: 1, x: 0, y: 0 }, ...T.map((k, i) => ({ k, t: weaponOf(k), lv: 1, cd: i, pow: effOf(k, n), x: -30 + i * 30, y: 30, a: 0 }))] };
   for (const e of G.w) if (e.t === "orbit") e.hit = new Map(); if (!sim) { document.body.classList.add("hunt"); $("sres").hidden = true; $("cards").hidden = true; im(BOSS[(n - 1) % 3][0]); size(); ui(); if (window.playState() !== "play") $("play").click(); }
 }
 const need = l => Math.round(2 + 3.2 * l + .24 * l * l), area = () => 1 + .12 * G.p.big;
@@ -63,7 +67,7 @@ const say = (t, col = "#ffe14a", z = 40) => { G.big = { t, col, a: 0, z }; };
 function snd(m, v = .05, d = .14) { if (G.sim) return; const n = performance.now(); if (n - sndT > 70) { sndT = n; sndN = 0; } if (sndN++ < 2) pluck(m, v, d); }
 function near(x, y, m = 9e9, not) { let b = null; for (const f of G.foes) { if (not && not.has(f)) continue; const d = (f.x - x) ** 2 + (f.y - y) ** 2; if (d < m) { m = d; b = f; } } return b; }
 function hit(f, d, kx = 0, ky = 0) {
-  if (f.hp <= 0) return; const cr = R() < .05 + .08 * G.p.cri; d *= (1 + .15 * G.p.atk) * (1 + tr("a")) * (cr ? 2 : 1) * rnd(.9, 1.1); f.hp -= d; f.fl = .09; if (!f.boss) { const m = f.elite || f.k === "rock" ? .3 : 1; f.kx += kx * m; f.ky += ky * m; }
+  if (f.hp <= 0) return; const cr = R() < .05 + .08 * G.p.cri; d *= G.dex * (1 + .15 * G.p.atk) * (1 + tr("a")) * (cr ? 2 : 1) * rnd(.9, 1.1); f.hp -= d; f.fl = .09; if (!f.boss) { const m = f.elite || f.k === "rock" ? .3 : 1; f.kx += kx * m; f.ky += ky * m; }
   if (G.tx.length < 26 || cr) G.tx.push({ t: Math.max(1, Math.round(d)), x: f.x + rnd(-8, 8), y: f.y - f.s * .5, a: 0, cr }); if (f.hp <= 0) kill(f);
 }
 function kill(f) {
@@ -139,7 +143,7 @@ export function step(dt, song) {   // song: 노래 시각(초)
     let dead = s.a > s.life; if (!dead) for (const f of g.foes) if (!s.hit.has(f) && Math.abs(f.x - s.x) < s.r + f.r && Math.abs(f.y - 8 - s.y) < s.r + f.r) { s.hit.add(f); if (s.boom) boom(s.x, s.y, s.boom, s.d * .7, s.c); hit(f, s.d, s.vx * (s.k === "rang" ? 90 : .25), s.vy * (s.k === "rang" ? 90 : .25)); if (--s.pi <= 0) { dead = 1; break; } } if (dead) g.shots.splice(i, 1);
   }
   g.foes = g.foes.filter(f => f.hp > 0);
-  for (let i = g.zone.length - 1; i >= 0; i--) { const z = g.zone[i]; z.t += dt; if (z.own) { if (z.t < 0) continue; z.r = z.m * Math.min(1, z.t / .38); for (const f of [...g.foes]) if (!z.hit.has(f)) { const q = Math.hypot(f.x - z.x, f.y - z.y); if (q < z.r + f.r) { z.hit.add(f); hit(f, z.d, (f.x - z.x) / (q + 1) * 230, (f.y - z.y) / (q + 1) * 230); } } if (z.t > .42) g.zone.splice(i, 1); } else if (z.t > z.w) { if (Math.hypot(g.x - z.x, g.y - z.y) < z.m) hurt(z.d); g.fx.push({ ring: 1, x: z.x, y: z.y, r: z.m, a: 0, d: .3, c: "#ff4d7d", fill: 1 }); g.zone.splice(i, 1); } }
+  for (let i = g.zone.length - 1; i >= 0; i--) { const z = g.zone[i]; if (!z) continue; z.t += dt; if (z.own) { if (z.t < 0) continue; z.r = z.m * Math.min(1, z.t / .38); for (const f of [...g.foes]) if (!z.hit.has(f)) { const q = Math.hypot(f.x - z.x, f.y - z.y); if (q < z.r + f.r) { z.hit.add(f); hit(f, z.d, (f.x - z.x) / (q + 1) * 230, (f.y - z.y) / (q + 1) * 230); } } if (z.t > .42) g.zone.splice(i, 1); } else if (z.t > z.w) { if (Math.hypot(g.x - z.x, g.y - z.y) < z.m) hurt(z.d); g.fx.push({ ring: 1, x: z.x, y: z.y, r: z.m, a: 0, d: .3, c: "#ff4d7d", fill: 1 }); g.zone.splice(i, 1); } }
   for (let i = g.bad.length - 1; i >= 0; i--) { const s = g.bad[i]; s.a += dt; s.x += s.vx * dt; s.y += s.vy * dt; if (Math.hypot(s.x - g.x, s.y - g.y + 10) < s.r + 10) { hurt(s.d); g.bad.splice(i, 1); } else if (s.a > 5) g.bad.splice(i, 1); }
   // 줍기
   const mr = 62 * (1 + .4 * g.p.mag) * (1 + tr("m")); for (let i = g.gems.length - 1; i >= 0; i--) { const e = g.gems[i], d = Math.hypot(e.x - g.x, e.y - g.y); if (e.go || d < mr || g.over === "win") { e.go = (e.go || 60) + dt * 900; const q = Math.min(1, e.go * dt / (d || 1)); e.x += (g.x - e.x) * q; e.y += (g.y - 8 - e.y) * q; } if (d < 16) { g.gems.splice(i, 1); if (e.v) { g.xp += e.v * (g.hot ? 1.5 : 1); g.got += e.v; snd(scale(7 + g.got % 6), .035, .1); } if (e.heal) { g.hp = Math.min(g.max, g.hp + 25); g.tx.push({ t: "+25", x: g.x, y: g.y - 60, a: 0, c: "#8dff9c", cr: 1 }); } if (e.mag) for (const o of g.gems) o.go = 200; if (e.box && !g.over) { g.up += 1; g.hp = Math.min(g.max, g.hp + 15); if (!g.pick) { g.up--; offer(); } } } }
@@ -163,7 +167,7 @@ function finish() {
   const nx = win && g.n >= top() ? g.n + 1 : g.n; stage = win ? g.n + 1 : g.n; size(); ui(); win ? FX.up() : FX.win();
   $("sres").innerHTML = `<h3 class="t">${win ? `${g.n}단계 성공` : `${g.n}단계 실패`}</h3><ul><li><span>버틴 시간</span><b>${mt(g.t)}</b></li><li><span>잡은 적</span><b>${num(g.kill)}마리</b></li><li><span>받은 음표</span><b>${num(r.base)}개</b></li>${r.first ? `<li class="new"><span>첫 성공 보너스</span><b>${num(r.first)}개</b></li>` : ""}</ul>${win ? "" : `<p>${tip(g)}</p>`}<div class="two"><button class="btn t" data-r="go">${win ? `${stage}단계 도전` : "다시 도전"}</button><button class="btn t blue" data-r="x">닫기</button></div>`; $("sres").hidden = false;
 }
-const tip = g => g.t > BOSS_AT ? "우두머리는 빨간 표시가 나온 자리를 공격합니다. 표시가 보이면 옆으로 비키십시오." : (S().tr || {}).h === undefined ? "음표로 훈련하면 체력과 공격력이 계속 올라갑니다." : g.t < 60 ? "멈춰 있지 말고 적 둘레를 돌면서 음표를 주우십시오." : "한 가지 공격을 5단계까지 올리면 훨씬 강해집니다.";
+const tip = g => g.t > BOSS_AT ? "우두머리는 빨간 표시가 나온 자리를 공격합니다. 표시가 보이면 옆으로 비키십시오." : (S().tr || {}).h === undefined ? "음표로 훈련하면 체력과 공격력이 계속 올라갑니다." : g.t < 60 ? "멈춰 있지 말고 적 둘레를 돌면서 음표를 주우십시오." : !team().some(k => suits(k, g.n)) ? `이 단계는 ${favOf(g.n).map(t => WEAPON[t].n).join(", ")} 몬스터의 힘이 1.5배입니다.` : "한 가지 공격을 5단계까지 올리면 훨씬 강해집니다.";
 const mt = t => `${Math.floor(t / 60)}분 ${String(Math.floor(t % 60)).padStart(2, "0")}초`;
 
 /* ---------- 그리기 ---------- */
@@ -218,13 +222,13 @@ function draw(ts) {
 /* ---------- 고르는 화면 ---------- */
 export function ui() {
   const run = !!G, p = window.playState() === "play"; $("v-play").classList.toggle("run", run); if (run || !S()) return; const t = top(), T = team(); stage = Math.max(1, Math.min(stage, t + 1)); const m = BOSS[(stage - 1) % 3];
-  html("sstage", `<button data-s="-1" ${stage < 2 ? "disabled" : ""} aria-label="이전 단계"><i></i></button><div><b class="t">${stage}단계</b><span>${m[1]}${stage <= t ? ", 성공함" : ""}</span></div><button data-s="1" ${stage > t ? "disabled" : ""} aria-label="다음 단계"><i class="r"></i></button>`);
-  html("steam", T.map((k, i) => `<button data-k="${i}" style="--c:${GC(ITEMS[k][2])}"><img src="${pic(k)}" alt=""><span>${WEAPON[weaponOf(k)].n}</span></button>`).join("") + `<button data-k="t" class="tr"><b class="t">훈련</b><span>음표 ${num(S().notes)}</span></button>`);
+  html("sstage", `<button data-s="-1" ${stage < 2 ? "disabled" : ""} aria-label="이전 단계"><i></i></button><div><b class="t">${stage}단계</b><span>${m[1]}${stage <= t ? ", 성공함" : ""}</span><span class="fav">유리한 무기: ${favOf(stage).map(t => WEAPON[t].n).join(", ")}</span></div><button data-s="1" ${stage > t ? "disabled" : ""} aria-label="다음 단계"><i class="r"></i></button>`);
+  html("steam", T.map((k, i) => `<button data-k="${i}" class="${suits(k, stage) ? "fit" : ""}" style="--c:${GC(ITEMS[k][2])}"><img src="${pic(k)}" alt=""><span>${WEAPON[weaponOf(k)].n}</span></button>`).join("") + `<button data-k="t" class="tr"><b class="t">훈련</b><span>음표 ${num(S().notes)}</span></button>`);
   $("sgo").textContent = p ? "출격" : "노래 켜고 출격";
 }
 function pickTeam(i) {
-  const T = team(), L = mine().sort((x, y) => T.includes(y) - T.includes(x) || powOf(y) - powOf(x)); sheet(`<h2 class="t">같이 갈 몬스터</h2><p class="small">등급이 높을수록 강합니다.<br>친밀도와 겹쳐 뽑은 수도 힘에 더해집니다.</p><div class="mons">${L.map(k => `<button data-m="${k}" class="${T[i] === k ? "on" : T.includes(k) ? "in" : ""}" style="--c:${GC(ITEMS[k][2])}"><img src="${pic(k)}" alt=""><b>${ITEMS[k][1]}</b><span>${WEAPON[weaponOf(k)].n}</span><em>힘 ${Math.round(powOf(k) * 100)}</em></button>`).join("")}</div><button class="quiet" data-x>닫기</button>`);
-  window.onSheet = b => { if (!b || !b.dataset.m) return; const k = b.dataset.m, j = T.indexOf(k), v = [...T]; if (j >= 0) v[j] = v[i]; v[i] = k; S().team = v.filter(Boolean); I.save(); window.onSheet = null; $("sheet").hidden = true; FX.pet(); ui(); return true; };
+  const T = team(), L = mine().sort((x, y) => T.includes(y) - T.includes(x) || effOf(y, stage) - effOf(x, stage)); sheet(`<h2 class="t">같이 갈 몬스터</h2><p class="small">${stage}단계는 <b>${favOf(stage).map(t => WEAPON[t].n).join(", ")}</b> 몬스터의 힘이 1.5배입니다.<br>모은 몬스터 ${dex()}종, 모든 공격 +${dex()}%</p><button class="btn t blue" data-auto>가장 강한 셋으로</button><div class="mons">${L.map(k => `<button data-m="${k}" class="${T[i] === k ? "on" : T.includes(k) ? "in" : ""}" style="--c:${GC(ITEMS[k][2])}"><img src="${pic(k)}" alt=""><b>${ITEMS[k][1]}</b><span>${WEAPON[weaponOf(k)].n}</span><em>힘 ${Math.round(effOf(k, stage) * 100)}${suits(k, stage) ? " (1.5배)" : ""}</em></button>`).join("")}</div><button class="quiet" data-x>닫기</button>`);
+  window.onSheet = b => { if (b && "auto" in b.dataset) { S().team = mine().sort((x, y) => effOf(y, stage) - effOf(x, stage)).slice(0, 3); I.save(); window.onSheet = null; $("sheet").hidden = true; FX.pet(); ui(); return true; } if (!b || !b.dataset.m) return; const k = b.dataset.m, j = T.indexOf(k), v = [...T]; if (j >= 0) v[j] = v[i]; v[i] = k; S().team = v.filter(Boolean); I.save(); window.onSheet = null; $("sheet").hidden = true; FX.pet(); ui(); return true; };
 }
 function train() {
   const draw = () => { const s = S(), v = s.tr ||= {}; sheet(`<h2 class="t">훈련</h2><p class="small">올린 능력은 다음 출격에도 그대로입니다.<br>가진 음표 ${num(s.notes)}개</p><div class="train">${Object.entries(TRAIN).map(([k, [n, p]]) => { const l = v[k] || 0, m = trainCost(l); return `<button data-tr="${k}" ${l >= TMAX || s.notes < m ? "disabled" : ""}><b class="t">${n} ${l}</b><span>지금 +${l * p}%</span><em>${l >= TMAX ? "끝까지 올림" : `음표 ${num(m)}개로 +${p}%`}</em></button>`; }).join("")}</div><button class="quiet" data-x>닫기</button>`); window.onSheet = b => { if (!b || !b.dataset.tr) return; const k = b.dataset.tr, m = trainCost(v[k] || 0); if (s.notes < m) return true; s.notes -= m; v[k] = (v[k] || 0) + 1; I.save(); FX.rise(Math.min(5, Math.floor(v[k] / 3))); draw(); ui(); return true; }; }; draw();

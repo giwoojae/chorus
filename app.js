@@ -217,7 +217,7 @@ function paintDraw() {
 const itemCard = (k, extra = "", no = false) => `<button class="it ${no ? "no" : ""}" data-k="${k}" style="--c:${GC(ITEMS[k][2])}"><img src="${pic(k)}" alt="" loading="lazy">${extra ? `<i>${extra}</i>` : ""}<span>${ITEMS[k][1]}</span></button>`;
 function paintBook() {
   const g = me.g, ks = Object.keys(ITEMS).filter(k => !SOON.includes(k)), n = ks.filter(k => ITEMS[k][2] >= 0 && g.own[k]).length;
-  $("shard").textContent = fmt(g.shard); $("binfo").textContent = `${ks.filter(k => ITEMS[k][2] >= 0).length}개 가운데 ${n}개를 모았습니다. 묶음 하나를 다 모으면 상자 ${GACHA.setBox}개를 받습니다.`;
+  $("shard").textContent = fmt(g.shard); $("binfo").textContent = `${ks.filter(k => ITEMS[k][2] >= 0).length}개 가운데 ${n}개를 모았습니다. 묶음 하나를 다 모으면 상자 ${GACHA.setBox}개를 받습니다. 몬스터는 한 종류마다 출격 공격력이 1% 오릅니다.`;
   html("bseg", [...Object.entries(KINDS), ["set", "묶음"]].map(([k, v]) => `<button data-b="${k}" class="${bseg === k ? "on" : ""}">${v}</button>`).join(""));
   $("blist").classList.toggle("sets", bseg === "set");
   if (bseg === "set") return html("blist", Object.entries(SETS).map(([s, v]) => { const c = v.filter(k => g.own[k]).length; return `<div class="card"><div class="between"><span class="t">${s}</span><b>${c === 4 ? `완성, 상자 ${GACHA.setBox}개 받음` : `${c} / 4`}</b></div><div class="four">${v.map(k => itemCard(k, "", !g.own[k])).join("")}</div></div>`; }).join(""));
@@ -261,7 +261,7 @@ async function drawBox(use, n) {
   const next = () => {
     if (i >= got.length) return got.length > 1 ? sum() : close();
     const [k, d] = got[i++], [kd, nm, gr] = ITEMS[k]; R.style.setProperty("--c", GC(gr)); if (navigator.vibrate) navigator.vibrate(gr === 3 ? [60, 40, 160] : 30); gr >= 2 ? FX.up() : FX.win();
-    R.innerHTML = `<div class="ray"></div><div class="got g${gr}"><span class="tag">${GRADES[gr]}</span><img src="${pic(k)}" alt=""><b class="t">${nm}</b><p>${d ? `이미 있어 조각 ${d}개를 받았습니다${kd === "deco" || kd === "house" ? ". 섬에 하나 더 놓을 수 있습니다" : ""}` : `${KINDS[kd]} 도감에 새로 들어왔습니다`}</p><p class="small">${got.length > 1 ? `${i} / ${got.length}, ` : ""}화면을 누르면 넘어갑니다</p></div><div class="fl"></div>${got.length > 1 ? `<button class="quiet skip">건너뛰기</button>` : ""}`;
+    R.innerHTML = `<div class="ray"></div><div class="got g${gr}"><span class="tag">${GRADES[gr]}</span><img src="${pic(k)}" alt=""><b class="t">${nm}</b><p>${d ? `이미 있어 조각 ${d}개를 받았습니다${kd === "deco" || kd === "house" ? ". 섬에 하나 더 놓을 수 있습니다" : ""}` : `${KINDS[kd]} 도감에 새로 들어왔습니다${"mwz".includes(k[0]) ? ". 출격 공격력 +1%" : ""}`}</p><p class="small">${got.length > 1 ? `${i} / ${got.length}, ` : ""}화면을 누르면 넘어갑니다</p></div><div class="fl"></div>${got.length > 1 ? `<button class="quiet skip">건너뛰기</button>` : ""}`;
     const s = R.querySelector(".skip"); if (s) s.onclick = e => { e.stopPropagation(); sum(); };
   };
   next(); R.onclick = next;
