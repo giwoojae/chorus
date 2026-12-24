@@ -142,11 +142,11 @@ function finish() {
 let flushing = false;
 async function flush() {
   const q = (store.get("q") || []).filter(p => ses && p.who === ses.id).slice(0, 20); if (!q.length || flushing) return;
-  flushing = true; const r = await call({ a: "plays", plays: q.map(p => ({ u: p.u, part: p.part, mode: p.mode, ago: Math.max(0, now() - p.end) })) }); flushing = false;
+  const tk0 = GAME.Stage.tickets(); flushing = true; const r = await call({ a: "plays", plays: q.map(p => ({ u: p.u, part: p.part, mode: p.mode, ago: Math.max(0, now() - p.end) })) }); flushing = false;
   if (!r.ok) return;
   const got = new Map(r.res); store.set("q", (store.get("q") || []).filter(p => !got.has(p.u)));
-  const v = [...got.values()], n = v.filter(x => x === "ok").length;
-  toast(n ? `${n}곡 완곡, ${n * RULE.perPlay}포인트를 받았습니다.` : v.includes("night") ? "새벽 0시부터 6시까지는 횟수에 넣지 않습니다." : v.includes("early") ? "12월 24일부터 횟수를 셉니다." : v.includes("end") ? "연습 기간이 끝나 횟수에 넣지 않습니다." : "다른 기기에서 같은 시간에 들은 곡은 한 번만 셉니다.");
+  const v = [...got.values()], n = v.filter(x => x === "ok").length, tk = GAME.Stage.tickets() - tk0;
+  toast(n ? `${n}곡 완곡, ${n * RULE.perPlay}포인트를 받았습니다. ${tk > 0 ? `출격 입장권도 ${tk}장 받았습니다.` : `다음 입장권까지 ${GAME.Stage.toGo()}곡 남았습니다.`}` : v.includes("night") ? "새벽 0시부터 6시까지는 횟수에 넣지 않습니다." : v.includes("early") ? "12월 24일부터 횟수를 셉니다." : v.includes("end") ? "연습 기간이 끝나 횟수에 넣지 않습니다." : "다른 기기에서 같은 시간에 들은 곡은 한 번만 셉니다.");
 }
 let ask = 0, askT;
 function choose(n) {

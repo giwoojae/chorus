@@ -61,3 +61,5 @@
 @media(max-height:660px){#ireq button:nth-child(3){display:none}.tools{gap:4px}}
 #bgrow.dot:after{display:none}#bgrow.dot em{background:#ff3f6d;color:#fff}
 #sstage .fav{display:block;color:#ffe14a}#steam .fit{border-color:#ffe14a}#steam .fit span{color:#ffe14a}
+#sgo.long{font-size:19px}
+#sgo:disabled{filter:none;background:#1c1660;box-shadow:inset 0 2px #ffffff1f;color:#ffe14a}

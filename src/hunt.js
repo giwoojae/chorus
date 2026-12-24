@@ -23,6 +23,12 @@ const PASS = {
 const FAV = [["note", "rang"], ["fan", "bolt"], ["orbit", "bomb"], ["ring", "note"], ["rang", "beam"], ["fan", "bomb"], ["orbit", "bolt"], ["ring", "beam"]], FAVX = 1.5;
 export const favOf = n => FAV[(n - 1) % FAV.length];
 const suits = (k, n) => favOf(n).includes(weaponOf(k)), effOf = (k, n) => powOf(k) * (suits(k, n) ? FAVX : 1), dex = () => mine().length;   // 도감: 몬스터 한 종류마다 모든 공격 1%
+// 입장권: 횟수로 인정된 노래 다섯 곡에 한 장, 출격 한 판에 한 장. 서버가 센 곡 수에서 쓴 곡 수(st.tk)를 뺀다. 처음에는 한 장을 준다
+const PER = 5, left_ = () => { const r = all.find(x => x.id === me.id); return (r ? tot(r) : 0) - S().tk; };
+export const toGo = () => { tickets(); const n = left_(); return n < 0 ? PER - n : PER - n % PER; };   // 다음 입장권까지 남은 곡
+const free = () => me.id === "master" || now() >= RULE.end;
+export function tickets() { if (free()) return 1; const s = S(), r = all.find(x => x.id === me.id), n = r ? tot(r) : 0; if (s.tk === undefined) { if (!r) return 0; s.tk = n - PER; I.save(true); } return Math.max(0, Math.floor((n - s.tk) / PER)); }
+const earns = () => COUNTED.includes(cur.mode) && counted(now());
 export const TRAIN = { a: ["공격력", 6], h: ["체력", 8], s: ["걸음", 2], m: ["자석", 10] }, trainCost = l => Math.round(40 * 1.32 ** l / 5) * 5, TMAX = 20;
 const FOE = {
   blob: { hp: 8, sp: 44, r: 15, d: 8, s: 44, x: 1 }, bat: { hp: 6, sp: 82, r: 13, d: 6, s: 46, x: 1, fly: 1 }, rock: { hp: 42, sp: 29, r: 25, d: 16, s: 72, x: 4 },
@@ -53,6 +59,7 @@ function ground(k) {   // 한 장을 뒤집어 이어 붙여 이음매를 없앤
 
 /* ---------- 한 판 ---------- */
 export function begin(n = stage, sim) {
+  if (!sim && !free()) { if (tickets() < 1) { toast(`입장권이 없습니다. ${toGo()}곡을 더 들으면 1장을 받습니다.`); ui(); return; } S().tk += PER; I.save(true); }
   const T = team(); stage = n; const hp = Math.round(100 * (1 + tr("h")));
   G = { sim, n, dex: 1 + dex() / 100, t: 0, x: 0, y: 0, hp, max: hp, lv: 1, xp: 0, kill: 0, inv: 0, ult: 0, got: 0, foes: [], shots: [], bad: [], gems: [], fx: [], tx: [], zone: [], spawn: 0, half: 0, elite: 0, boss: null, over: "", shake: 0, hurt: 0, face: 1, walk: 0, dx: 0, dy: 0, hot: 0, up: 0, pick: null, end: 0, trail: [],
     p: { atk: 0, spd: 0, mov: 0, hp: 0, mag: 0, cri: 0, big: 0 }, hard: 1.17 ** (n - 1), dmg: n === 1 ? .75 : 1.09 ** (n - 1), w: [{ k: me.isle.skin, me: 1, t: "note", lv: 1, cd: 0, pow: 1, x: 0, y: 0 }, ...T.map((k, i) => ({ k, t: weaponOf(k), lv: 1, cd: i, pow: effOf(k, n), x: -30 + i * 30, y: 30, a: 0 }))] };
@@ -165,7 +172,7 @@ export function reward(g) { const win = g.over === "win", part = Math.min(1, g.t
 function finish() {
   const g = G, win = g.over === "win", r = reward(g), s = S(); G = null; document.body.classList.remove("hunt"); if (win) s.hs = Math.max(top(), g.n); I.earn(r.base + r.first); for (const e of g.w) if (!e.me) I.love(e.k, win ? 6 : 3); I.save(true);
   const nx = win && g.n >= top() ? g.n + 1 : g.n; stage = win ? g.n + 1 : g.n; size(); ui(); win ? FX.up() : FX.win();
-  $("sres").innerHTML = `<h3 class="t">${win ? `${g.n}단계 성공` : `${g.n}단계 실패`}</h3><ul><li><span>버틴 시간</span><b>${mt(g.t)}</b></li><li><span>잡은 적</span><b>${num(g.kill)}마리</b></li><li><span>받은 음표</span><b>${num(r.base)}개</b></li>${r.first ? `<li class="new"><span>첫 성공 보너스</span><b>${num(r.first)}개</b></li>` : ""}</ul>${win ? "" : `<p>${tip(g)}</p>`}<div class="two"><button class="btn t" data-r="go">${win ? `${stage}단계 도전` : "다시 도전"}</button><button class="btn t blue" data-r="x">닫기</button></div>`; $("sres").hidden = false;
+  $("sres").innerHTML = `<h3 class="t">${win ? `${g.n}단계 성공` : `${g.n}단계 실패`}</h3><ul><li><span>버틴 시간</span><b>${mt(g.t)}</b></li><li><span>잡은 적</span><b>${num(g.kill)}마리</b></li><li><span>받은 음표</span><b>${num(r.base)}개</b></li>${r.first ? `<li class="new"><span>첫 성공 보너스</span><b>${num(r.first)}개</b></li>` : ""}</ul>${win ? "" : `<p>${tip(g)}</p>`}${free() ? "" : `<p>${tickets() ? `남은 입장권 ${num(tickets())}장` : `입장권을 다 썼습니다. ${toGo()}곡을 더 들으면 1장을 받습니다.`}</p>`}<div class="two">${tickets() ? `<button class="btn t" data-r="go">${win ? `${stage}단계 도전` : "다시 도전"}</button>` : ""}<button class="btn t blue" data-r="x">닫기</button></div>`; $("sres").hidden = false;
 }
 const tip = g => g.t > BOSS_AT ? "우두머리는 빨간 표시가 나온 자리를 공격합니다. 표시가 보이면 옆으로 비키십시오." : (S().tr || {}).h === undefined ? "음표로 훈련하면 체력과 공격력이 계속 올라갑니다." : g.t < 60 ? "멈춰 있지 말고 적 둘레를 돌면서 음표를 주우십시오." : !team().some(k => suits(k, g.n)) ? `이 단계는 ${favOf(g.n).map(t => WEAPON[t].n).join(", ")} 몬스터의 힘이 1.5배입니다.` : "한 가지 공격을 5단계까지 올리면 훨씬 강해집니다.";
 const mt = t => `${Math.floor(t / 60)}분 ${String(Math.floor(t % 60)).padStart(2, "0")}초`;
@@ -224,7 +231,8 @@ export function ui() {
   const run = !!G, p = window.playState() === "play"; $("v-play").classList.toggle("run", run); if (run || !S()) return; const t = top(), T = team(); stage = Math.max(1, Math.min(stage, t + 1)); const m = BOSS[(stage - 1) % 3];
   html("sstage", `<button data-s="-1" ${stage < 2 ? "disabled" : ""} aria-label="이전 단계"><i></i></button><div><b class="t">${stage}단계</b><span>${m[1]}${stage <= t ? ", 성공함" : ""}</span><span class="fav">유리한 무기: ${favOf(stage).map(t => WEAPON[t].n).join(", ")}</span></div><button data-s="1" ${stage > t ? "disabled" : ""} aria-label="다음 단계"><i class="r"></i></button>`);
   html("steam", T.map((k, i) => `<button data-k="${i}" class="${suits(k, stage) ? "fit" : ""}" style="--c:${GC(ITEMS[k][2])}"><img src="${pic(k)}" alt=""><span>${WEAPON[weaponOf(k)].n}</span></button>`).join("") + `<button data-k="t" class="tr"><b class="t">훈련</b><span>음표 ${num(S().notes)}</span></button>`);
-  $("sgo").textContent = p ? "출격" : "노래 켜고 출격";
+  const k = tickets(), b = $("sgo"), can = earns(); b.disabled = !k && p; b.classList.toggle("long", !free());
+  b.textContent = free() ? (p ? "출격" : "노래 켜고 출격") : k ? `출격 (입장권 ${num(k)}장)` : !counted(now()) ? "아침 6시부터 입장권을 받습니다" : !can ? "이 방식은 입장권이 없습니다" : `${toGo()}곡 더 들으면 입장권 1장`;
 }
 function pickTeam(i) {
   const T = team(), L = mine().sort((x, y) => T.includes(y) - T.includes(x) || effOf(y, stage) - effOf(x, stage)); sheet(`<h2 class="t">같이 갈 몬스터</h2><p class="small">${stage}단계는 <b>${favOf(stage).map(t => WEAPON[t].n).join(", ")}</b> 몬스터의 힘이 1.5배입니다.<br>모은 몬스터 ${dex()}종, 모든 공격 +${dex()}%</p><button class="btn t blue" data-auto>가장 강한 셋으로</button><div class="mons">${L.map(k => `<button data-m="${k}" class="${T[i] === k ? "on" : T.includes(k) ? "in" : ""}" style="--c:${GC(ITEMS[k][2])}"><img src="${pic(k)}" alt=""><b>${ITEMS[k][1]}</b><span>${WEAPON[weaponOf(k)].n}</span><em>힘 ${Math.round(effOf(k, stage) * 100)}${suits(k, stage) ? " (1.5배)" : ""}</em></button>`).join("")}</div><button class="quiet" data-x>닫기</button>`);
@@ -240,7 +248,7 @@ function wire() {
   for (const n of ["pointerup", "pointercancel"]) cv.addEventListener(n, e => { if (stick && stick.id === e.pointerId) { stick = null; if (G) G.dx = G.dy = 0; } }); addEventListener("resize", () => on && size());
   const K = { arrowleft: "l", a: "l", arrowright: "r", d: "r", arrowup: "u", w: "u", arrowdown: "d", s: "d" }; addEventListener("keydown", e => { const k = K[e.key.toLowerCase()]; if (!on || !G) return; if (k) { keys[k] = 1; keys.n = 1; e.preventDefault(); } if (e.key === " ") { ult(); e.preventDefault(); } if (G.pick && "123".includes(e.key)) $("cards").querySelector(`[data-c="${e.key - 1}"]`)?.click(); }); addEventListener("keyup", e => { const k = K[e.key.toLowerCase()]; if (k) { keys[k] = 0; if (!keys.l && !keys.r && !keys.u && !keys.d) { keys.n = 0; if (G) G.dx = G.dy = 0; } } });
   $("cards").onclick = e => { const b = e.target.closest("[data-c]"); if (!b || !G || !G.pick) return; const o = G.pick[+b.dataset.c]; FX.pet(); $("cards").hidden = true; take(o); G.inv = Math.max(G.inv, .7); if (o.e && o.e.lv === 5) { say(`${WEAPON[o.e.t].n} 완성`, WEAPON[o.e.t].c, 34); FX.up(); } };
-  $("sult").onpointerdown = e => { e.preventDefault(); wake(); ult(); }; $("sgo").onclick = () => { wake(); begin(stage); }; $("sstage").onclick = e => { const b = e.target.closest("button"); if (b) { stage += +b.dataset.s; FX.tap(); ui(); } };
+  $("sult").onpointerdown = e => { e.preventDefault(); wake(); ult(); }; $("sgo").onclick = () => { wake(); if (tickets()) begin(stage); else if (window.playState() !== "play") $("play").click(); }; $("sstage").onclick = e => { const b = e.target.closest("button"); if (b) { stage += +b.dataset.s; FX.tap(); ui(); } };
   $("steam").onclick = e => { const b = e.target.closest("button"); if (!b) return; wake(); b.dataset.k === "t" ? train() : pickTeam(+b.dataset.k); }; $("sres").onclick = e => { const b = e.target.closest("button"); if (!b) return; $("sres").hidden = true; if (b.dataset.r === "go") begin(stage); };
   $("squit").onclick = () => { if (G) { G.over = "lose"; finish(); } }; $("sback").onclick = () => $("play").click(); stage = top() + 1;
 }
