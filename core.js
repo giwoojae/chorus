@@ -4,9 +4,11 @@ const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g, 
 const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 const dayOf = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const span = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}시간 ${m}분` : m ? `${m}분 ${s % 60}초` : `${s}초`; };
+// 체험판 링크(#g=)는 저장 칸도 따로 쓴다
+const GUEST = new URLSearchParams(location.hash.slice(1)).get("g"), PRE = GUEST ? "guest_" : "chorus_";
 const store = {
-  get(k) { try { return JSON.parse(localStorage.getItem("chorus_" + k)); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem("chorus_" + k, JSON.stringify(v)); } catch {} }
+  get(k) { try { return JSON.parse(localStorage.getItem(PRE + k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(PRE + k, JSON.stringify(v)); } catch {} }
 };
 function connectAll(onConnect, onChange) {
   const list = BROKERS.map(url => {
