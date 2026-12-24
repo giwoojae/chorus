@@ -101,22 +101,34 @@ async function unlock(name, onPct) {
   const key = await crypto.subtle.importKey("raw", unb64(K), "AES-GCM", false, ["decrypt"]);
   return crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12));
 }
-async function load() {
-  const f = fileOf(cur); if (f === ready) return true;
+let job = null, blob = null, fixing = false;
+// 불러오는 중에 다시 부르면 처음부터 받지 않고 같은 것을 기다린다
+function load() { const f = fileOf(cur); if (f === ready) return Promise.resolve(true); if (job && job.f === f) return job.p; const j = job = { f }; j.p = load_(f).finally(() => { if (job === j) job = null; backUI(); }); backUI(); return j.p; }
+const backUI = () => { $("back").disabled = !!job; $("back").textContent = job ? "노래 불러오는 중" : "이어 듣기"; };
+async function load_(f) {
   const my = ++loading; stop(); ready = ""; lastT = heard = 0; $("play").disabled = true; $("play").textContent = "불러오는 중";
   try {
     const plain = await unlock(f, p => { if (my === loading) $("play").textContent = `불러오는 중 ${p}%`; }); if (my !== loading) return false;
-    if (a.src) URL.revokeObjectURL(a.src); a.src = URL.createObjectURL(new Blob([plain], { type: "audio/mpeg" })); ready = f;
+    if (a.src) URL.revokeObjectURL(a.src); blob = new Blob([plain], { type: "audio/mpeg" }); a.src = URL.createObjectURL(blob); ready = f;
     const p = store.get("pos"); if (p && p.f === f && p.d === dayOf(Date.now()) && p.t > 3) { lastT = p.t; heard = p.h; a.addEventListener("loadedmetadata", () => { a.currentTime = p.t; }, { once: true }); }
     $("play").disabled = false; tickUI(); return true;
   } catch { if (my === loading) { $("play").textContent = "다시 불러오기"; $("play").disabled = false; toast("음원을 불러오지 못했습니다. 인터넷 연결을 확인하십시오."); } return false; }
 }
 async function keepOn() { try { if (navigator.wakeLock && (!lock || lock.released)) lock = await navigator.wakeLock.request("screen"); } catch {} }
+// 나갔다 온 사이 휴대전화가 노래를 버렸으면 갖고 있던 것으로 다시 붙이고 듣던 자리로 간다
+async function renew() {
+  const t = lastT, h = heard; fixing = true;
+  try { const old = a.src; a.src = URL.createObjectURL(blob); if (old.startsWith("blob:")) URL.revokeObjectURL(old);
+    await new Promise((ok, no) => { a.addEventListener("loadedmetadata", ok, { once: true }); a.addEventListener("error", no, { once: true }); setTimeout(no, 5000); a.load(); });
+    a.currentTime = t; } finally { lastT = t; heard = h; fixing = false; }
+}
+const start = () => new Promise((ok, no) => { a.play().then(ok, no); setTimeout(() => no(Error("slow")), 4000); });
 async function play() {
   if (small()) return toast("작은 창이나 화면 분할에서는 들을 수 없습니다. 화면 전체로 켜십시오.");
   if (!ready && !await load()) return;
   if (!started) { started = true; S.first = S.first || Date.now(); if (!net && !boss()) net = connectAll(() => send(), tickUI); }
-  try { await a.play(); keepOn(); } catch { st = "pause"; tickUI(); send(); }
+  try { await start().catch(e => { if (e.name === "NotAllowedError" || e.name === "AbortError") throw e; return renew().then(start); }); keepOn(); }
+  catch (e) { if (e && e.name === "AbortError") return; st = "pause"; tickUI(); send(); if (!document.hidden) toast(e && e.name === "NotAllowedError" ? "이어 듣기를 한 번 더 누르십시오." : "노래를 다시 켜지 못했습니다. 화면을 새로 고치십시오."); }
 }
 a.addEventListener("playing", () => { if (S.awayFrom || document.hidden && !boss()) return stop(); st = "play"; GAME.Stage.resume(); tickUI(); send(); });
 a.addEventListener("pause", () => {
@@ -124,10 +136,10 @@ a.addEventListener("pause", () => {
   if (!own) setTimeout(() => { if (started && a.paused && !document.hidden && !S.awayFrom) cut(); }, 1500);   // 화면을 끄거나 옮긴 것이면 이탈로만 센다
 });
 // 위치 옮기기는 막고, 실제로 들은 만큼만 센다
-a.addEventListener("seeking", () => { const t = a.currentTime, d = a.duration || SONG; if (Math.abs(t - lastT) > 2 && !(lastT > d - 3 && t < 2)) a.currentTime = lastT; });
+a.addEventListener("seeking", () => { if (fixing) return; const t = a.currentTime, d = a.duration || SONG; if (Math.abs(t - lastT) > 2 && !(lastT > d - 3 && t < 2)) a.currentTime = lastT; });
 a.addEventListener("ratechange", () => { if (a.playbackRate !== 1 && !window.TEST) a.playbackRate = 1; });
 a.addEventListener("timeupdate", () => {
-  const d = a.duration || SONG, t = a.currentTime;
+  if (fixing) return; const d = a.duration || SONG, t = a.currentTime;
   if (lastT > d - 3 * a.playbackRate && t < d * .5) { if (heard + d - lastT >= RULE.minGap) finish(); lastT = heard = t; GAME.Stage.songEnd(); }
   else { const s = t - lastT; if (s > 0 && s < 2 * a.playbackRate) heard += s; if (s < 2 * a.playbackRate) lastT = t; }
   showTime();
@@ -276,7 +288,7 @@ $("bseg").onclick = e => { const b = e.target.closest("button"); if (b) { bseg =
 $("blist").onclick = e => { const b = e.target.closest("button"); if (b) detail(b.dataset.k); };
 $("dbtn").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) drawBox(b.dataset.use, +b.dataset.n); };
 $("rlist").onclick = async e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.who === me.id) return go("isle"); const r = await busy(b, { a: "visit", who: b.dataset.who }); if (r) { go("isle"); GAME.Isle.show(r); } };
-$("play").onclick = () => st === "play" ? stop() : play(); $("spause").onclick = stop;
+$("play").onclick = () => st === "play" && !a.paused ? stop() : play(); $("spause").onclick = stop;
 $("back").onclick = () => { $("over").hidden = true; play(); };
 $("end").onclick = () => { if (!started) return toast("아직 듣기를 시작하지 않았습니다."); st = "done"; keepPos(); stop(); save(); send(); started = false; try { lock && lock.release(); } catch {} tickUI(); toast(`연습을 마쳤습니다. 오늘 들은 시간 ${span(S.listen)}`); };
 
@@ -284,7 +296,7 @@ let tick = performance.now(), beat = 0;
 setInterval(() => {
   const n = performance.now(), dt = Math.min(2, (n - tick) / 1000); tick = n; if (!me) return;
   if (S.day !== dayOf(Date.now())) S = { ...fresh(), name: S.name, first: started ? Date.now() : 0 };
-  if (st === "play" && !a.paused) S.listen += dt;
+  if (st === "play" && !a.paused) S.listen += dt; else if (st === "play") { st = "pause"; keepPos(); send(); }   // 멈춤 신호 없이 꺼진 경우
   tickUI(); beat++; if (started && beat % 8 === 0) { save(); send(); keepPos(); }
   if (beat % 20 === 0) flush(); if (beat % 90 === 0 && !document.hidden) call({ a: "state" });
 }, 1000);
