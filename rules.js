@@ -19,6 +19,9 @@ const counted = t => block(t) > 0 && t >= RULE.start && t < RULE.end;
 const EVENT = { name: "크리스마스 버닝", start: Date.UTC(2026, 11, 24, 9), end: Date.UTC(2026, 11, 27, 15), x: 2, ticket: 2 };
 const burning = t => t >= EVENT.start && t < EVENT.end, boost = t => burning(t) ? EVENT.x : 1;
 const EV0 = winKey(EVENT.start), EV1 = winKey(EVENT.end - 1);   // 이벤트의 첫 구간과 마지막 구간
+// 크리스마스 당일(12월 25일 0시~밤 12시)에 들어온 사람에게 10회 뽑기권을 한 장 준다. 쓰지 않은 뽑기권은 뒤에도 남는다
+const GIFT = { name: "크리스마스 선물", start: Date.UTC(2026, 11, 24, 15), end: Date.UTC(2026, 11, 25, 15), n: 1 };
+const giveGift = (g, t) => { if (g.gx || t < GIFT.start || t >= GIFT.end) return false; g.gx = t; g.tc = (g.tc || 0) + GIFT.n; return true; };
 const evSongs = wins => Object.keys(wins).reduce((n, k) => n + (k >= EV0 && k <= EV1 ? wins[k] : 0), 0);
 const WIN_NAME = ["새벽", "오전 6~12시", "오후 12~6시", "저녁 6~12시"];
 const winName = k => { const [d, b] = k.split("/"); return `${+d.slice(5, 7)}월 ${+d.slice(8)}일 ${WIN_NAME[+b]}`; };
@@ -51,10 +54,16 @@ const ITEMS = {
   d_swing: ["deco", "그네", 0], d_picnic: ["deco", "피크닉 매트", 0], d_snowman: ["deco", "눈사람", 1], d_fire: ["deco", "모닥불", 1], d_cherry: ["deco", "벚꽃나무", 1], d_hammock: ["deco", "해먹", 1],
   d_xylo: ["deco", "실로폰 다리", 1], d_xmas: ["deco", "크리스마스트리", 1], d_speaker: ["deco", "대형 스피커", 2], d_balloon: ["deco", "열기구", 2], d_carousel: ["deco", "회전목마", 2], d_rainbow: ["deco", "무지개 폭포", 3],
   b_base: ["bg", "기본 섬", -1], b_sunset: ["bg", "노을 섬", 1], b_cherry: ["bg", "벚꽃 섬", 1], b_snow: ["bg", "눈 내리는 섬", 2], b_night: ["bg", "밤하늘 섬", 2], b_sea: ["bg", "바닷속 섬", 2],
-  b_aurora: ["bg", "오로라 섬", 3]
+  b_aurora: ["bg", "오로라 섬", 3],
 };
-// 그림이 아직 없어 뽑기와 도감에서 뺀 것. 그림을 넣으면 여기서 지운다
-const SOON = [];
+// 날마다 아침 6시에 새로 나오는 것. 그때까지는 뽑기, 도감, 조각 교환에 없다. 하루 10종: 전설 1, 영웅 2, 희귀 3, 일반 4
+const DEBUT = {};
+const NEWEST = Object.keys(DEBUT).sort().pop();   // 이 화면이 아는 가장 늦은 신규 날짜. 서버는 화면이 모르는 신규를 뽑기에서 뺀다
+const knows = (k, d) => !Object.keys(DEBUT).some(x => DEBUT[x].includes(k) && !(x <= String(d || "")));
+const OUT = Object.fromEntries(Object.entries(DEBUT).flatMap(([d, v]) => v.map(k => [k, Date.parse(d + "T06:00:00+09:00")])));
+const clock_ = () => typeof now === "function" ? now() : Date.now();   // 학생 화면은 서버에 맞춘 시각을 쓴다
+const SOON = { includes: k => OUT[k] > clock_() };
+const isNew = k => OUT[k] <= clock_() && clock_() < OUT[k] + DAY;      // 나온 지 하루가 안 된 것
 // 묶음: 넷을 다 모으면 상자를 받는다
 const SETS = { "캠핑": ["h_cabin", "d_tent", "d_fire", "d_hammock"], "겨울": ["h_igloo", "d_snowman", "d_xmas", "s_skier"], "밴드": ["d_drum", "d_bench", "s_rocker", "m_corgi"], "숲속": ["h_cottage", "d_shroom", "d_pine", "d_apple"], "소풍": ["d_picnic", "d_swing", "d_flower", "d_sun"], "바닷가": ["d_palm", "h_light", "m_seal", "s_pirate"], "공연": ["h_stage", "d_speaker", "s_dj", "d_lamp"], "우주": ["s_astro", "m_robot", "s_wizard", "m_whale"], "동화": ["h_castle", "s_knight", "m_unicorn", "d_carousel"], "클래식": ["d_piano", "d_gramo", "m_fox", "s_maestro"] };
 // 모두가 처음부터 가진 것

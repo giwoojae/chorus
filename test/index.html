@@ -1,0 +1,10 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>선생님 전용</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#14123a;color:#fff;font:700 16px/1.6 sans-serif;text-align:center}</style></head><body><p id="m">여는 중입니다.</p><script>
+(async () => {
+  let p = new URLSearchParams(location.hash.slice(1)).get("p"); try { p = p || JSON.parse(localStorage.getItem("chorus_p")); } catch {}
+  try {
+    if (!p) throw 0; const k = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", new TextEncoder().encode("testworld" + p)), "AES-GCM", false, ["decrypt"]);
+    const b = await (await fetch("world.bin?t=" + Date.now(), { cache: "no-store" })).arrayBuffer(), t = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(0, 12) }, k, b.slice(12)));
+    document.open(); document.write(t); document.close();
+  } catch { document.getElementById("m").textContent = "선생님만 들어올 수 있습니다."; }
+})();
+</script></body></html>

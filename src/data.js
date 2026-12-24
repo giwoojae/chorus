@@ -30,10 +30,11 @@ export const canWet = k => k === "d_xylo";
 // 몬스터가 좋아하는 것 둘
 export const LIKES = {
   lizard: "mus lit", sheep: "lit coz", penguin: "win wat", cat: "lit mus", bear: "nat swt", dragon: "roy lit", hamster: "swt coz", duck: "wat ply", seal: "wat win", hedge: "nat mus", fox: "mus nat", corgi: "ply coz", dino: "nat coz", turtle: "wat nat", frog: "wat mus",
-  robot: "lit ply", phoenix: "roy win", whale: "wat roy", rabbit: "nat ply", chick: "swt ply", mouse: "coz mus", panda: "nat swt", elephant: "wat ply", parrot: "nat mus", raccoon: "swt ply", koala: "coz nat", deer: "win nat", chameleon: "mus ply", cheetah: "lit ply", unicorn: "roy swt"
+  robot: "lit ply", phoenix: "roy win", whale: "wat roy", rabbit: "nat ply", chick: "swt ply", mouse: "coz mus", panda: "nat swt", elephant: "wat ply", parrot: "nat mus", raccoon: "swt ply", koala: "coz nat", deer: "win nat", chameleon: "mus ply", cheetah: "lit ply", unicorn: "roy swt",
+  mammoth: "win roy", wolf: "win mus", croc: "wat mus", octo: "wat ply", clam: "wat coz", bird: "nat win", cookie: "swt win", puffer: "wat swt"
 };
 export const likes = k => (LIKES[k.slice(2)] || "nat coz").split(" ");
-export const SWIM = new Set(["duck", "seal", "penguin", "turtle", "frog", "whale", "elephant"]);
+export const SWIM = new Set(["duck", "seal", "penguin", "turtle", "frog", "whale", "elephant", "croc", "octo", "clam", "puffer"]);
 export const swims = k => SWIM.has(k.slice(2));
 
 // 명당: need는 아이템, near는 땅 종류(가까이 몇 칸), any는 종류 머리글자
@@ -142,3 +143,7 @@ export function clean(st, own) {
   const s = Object.assign(START(), st && st.v === 2 ? st : {}); s.s = Math.max(0, Math.min(5, s.s | 0)); s.land = s.land.filter(x => LAND[x[0]] && inLand(x[1], x[2], s.s));
   s.req = (s.req || []).filter(r => r.k !== "combo"); const put = s.put; s.put = []; for (const p of put) if (own[p[0]] && canPut(s, p[0], p[1], p[2])) s.put.push(p); s.live = [...new Set(s.live)].filter(k => own[k]); return s;
 }
+// 몬스터의 키. 진짜 동물의 크기 순서를 따른다. 각성과 반짝은 원래 몬스터와 같고, 사람 캐릭터는 모두 1.5
+export const BODY = { whale: 1.85, mammoth: 1.75, elephant: 1.7, dragon: 1.7, dino: 1.6, phoenix: 1.5, unicorn: 1.5, deer: 1.5, bear: 1.5, croc: 1.42, panda: 1.4, wolf: 1.35, cheetah: 1.32, robot: 1.28, sheep: 1.25, seal: 1.25, penguin: 1.2, octo: 1.2, corgi: 1.12, fox: 1.12, koala: 1.1, raccoon: 1.1, turtle: 1.08, cookie: 1.08, cat: 1.02, rabbit: 1, duck: 1, parrot: 1, clam: 0.98, lizard: 0.95, chameleon: 0.95, frog: 0.9, puffer: 0.9, hedge: 0.88, hamster: 0.84, chick: 0.8, bird: 0.8, mouse: 0.76 };
+export const EVEN = Date.UTC(2026, 11, 24, 15);   // 새 크기를 쓰기 시작하는 때: 12월 25일 0시
+export const bodyOf = k => k[0] === "s" ? 1.5 : BODY[k.slice(2)] || 1.25;

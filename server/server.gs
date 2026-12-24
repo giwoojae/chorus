@@ -78,6 +78,7 @@ const own0_ = g => { FIRST.forEach(k => { if (!g.own[k]) g.own[k] = 1; }); retur
 const boxes_ = x => { if (boss_(x)) return 10; const g = bag_(x); return Math.max(0, boxesEarned(total_(x), g.own, wins_(x)) + (g.xb || 0) - g.opened); };
 // 이벤트 동안 완성한 묶음은 상자를 두 배로 준다
 const setBonus_ = (g, was, now) => { const n = (setsDone(g.own) - was) * GACHA.setBox * (boost(now) - 1); if (n > 0) g.xb = (g.xb || 0) + n; };
+const gift_ = (d, x, now) => { if (boss_(x)) return; const g = bag_(x); if (giveGift(g, now)) { x.r[8] = JSON.stringify(g); d.touch(x); } };
 const isle_ = x => { const v = J_(x.r[9], {}); const o = { skin: v.skin || "s_a", bg: v.bg || "b_base", g: v.g || null }; if (v.rs) o.rs = v.rs; if (v.ban) o.ban = v.ban; if (v.hold) o.hold = v.hold; return o; };   // rs: 섬을 초기화한 때, ban: 출격을 막은 끝 시각
 // 공지사항: 선생님만 쓰고 지운다. 새것이 앞에 온다
 const notices_ = () => J_(P_().getProperty("NOTICE"), []);
@@ -100,7 +101,7 @@ const DO = {
     if (!x.r[2]) { x.r[2] = pin_(x, q.pin); x.r[13] = ""; d.touch(x); }
     else if (x.r[2] !== pin_(x, q.pin)) { x.r[13] = JSON.stringify({ n: now - f.t < 6e5 ? f.n + 1 : 1, t: now }); d.touch(x); return { ok: 0, say: "비밀번호가 다릅니다. 잊었으면 선생님께 초기화를 요청하십시오." }; }
     else if (x.r[13]) { x.r[13] = ""; d.touch(x); }
-    return Object.assign(view_(d, x, now), { tok: token_(x) });
+    gift_(d, x, now); return Object.assign(view_(d, x, now), { tok: token_(x) });
   },
   state(d, q, now, x) { return view_(d, x, now); },
   // plays: [{u: 고유번호, part, mode, ago: 끝난 뒤 지난 ms}]
@@ -125,20 +126,21 @@ const DO = {
   },
   // use: "box"는 모은 상자, "point"는 포인트. 같은 u로 다시 오면 같은 결과를 돌려준다
   draw(d, q, now, x) {
-    const g = bag_(x), n = q.use === "box" ? Math.min(10, Math.max(1, Math.floor(+q.n) || 1)) : q.n === 10 ? 10 : 1, u = String(q.u || "").slice(0, 24); if (!u) no_("잘못된 요청입니다.");
-    if (!boss_(x) && g.last && g.last.u === u) return Object.assign(view_(d, x, now), { got: g.last.got });
+    const g = bag_(x), n = q.use === "box" ? Math.min(10, Math.max(1, Math.floor(+q.n) || 1)) : q.n === 10 || q.use === "ticket" ? 10 : 1, u = String(q.u || "").slice(0, 24); if (!u) no_("잘못된 요청입니다.");
+    const past = [g.last, ...(g.past || [])].find(p => p && p.u === u); if (!boss_(x) && past) return Object.assign(view_(d, x, now), { got: past.got });   // 응답을 못 받아 다시 물으면, 그사이 다른 기기에서 뽑았어도 같은 결과를 돌려준다
     if (boss_(x)); else if (q.use === "box") { if (boxes_(x) < n) no_("상자가 모자랍니다."); g.opened += n; }
+    else if (q.use === "ticket") { if (!(g.tc > 0)) no_("뽑기권이 없습니다."); g.tc--; }
     else { const c = n === 10 ? GACHA.cost10 : GACHA.cost; if ((+x.r[7] || 0) < c) no_("포인트가 모자랍니다."); pay_(d, x, -c, `뽑기 ${n}번`, now, false); }
     const got = [], sets = setsDone(g.own);
     for (let i = 0; i < n; i++) {
       g.pity++; let v = Math.random() * 100, k = 0;
       if (g.pity >= GACHA.pity) k = 3; else while (k < 3 && v >= GACHA.odds[k]) v -= GACHA.odds[k++];
       if (k === 3) g.pity = 0;
-      const all = pool(k), gift = q.use === "box" && g.opened - n + i < GACHA.gift && !boss_(x), p = gift && all.some(z => !g.own[z]) ? all.filter(z => !g.own[z]) : all, id = p[Math.floor(Math.random() * p.length)], dup = g.own[id] && !boss_(x) ? GACHA.dup[k] * boost(now) : 0;
+      const all = pool(k).filter(z => knows(z, q.d)), gift = q.use === "box" && g.opened - n + i < GACHA.gift && !boss_(x), p = gift && all.some(z => !g.own[z]) ? all.filter(z => !g.own[z]) : all, id = p[Math.floor(Math.random() * p.length)], dup = g.own[id] && !boss_(x) ? GACHA.dup[k] * boost(now) : 0;
       g.own[id] = (g.own[id] || 0) + 1; g.shard += dup; got.push([id, dup]);
     }
     if (boss_(x)) return Object.assign(view_(d, x, now), { got });
-    setBonus_(g, sets, now); g.last = { u, got }; x.r[8] = JSON.stringify(g); d.touch(x);
+    setBonus_(g, sets, now); if (g.last) g.past = [g.last, ...(g.past || [])].slice(0, 4); g.last = { u, got }; x.r[8] = JSON.stringify(g); d.touch(x);
     return Object.assign(view_(d, x, now), { got });
   },
   // 조각으로 원하는 것을 골라 산다
@@ -195,14 +197,15 @@ const MANAGE = {
   pin(d, y, q, now) { y.r[2] = ""; y.r[13] = ""; d.log["포인트 내역"].push([stamp_(now), y.r[0], y.r[1], "비밀번호 초기화", 0, +y.r[7] || 0]); },
   isle(d, y, q, now) { vault_(d, y, "isle", now); const v = isle_(y); v.g = null; v.rs = now; y.r[9] = JSON.stringify(v); note_(d, y, "섬과 출격 기록이 초기화됨", now); },
   // 이름과 비밀번호, 이미 센 곡의 번호는 남긴다
-  all(d, y, q, now) { vault_(d, y, "all", now); const b = isle_(y).ban; [3, 4, 5, 7].forEach(i => { y.r[i] = "0"; }); y.r[8] = y.r[10] = y.r[14] = ""; y.r[9] = JSON.stringify(b ? { rs: now, ban: b } : { rs: now }); note_(d, y, "모든 기록이 초기화됨", now); },
+  // 선물 뽑기권은 받은 기록과 남은 장수를 남긴다(초기화로 두 번 받지 않게)
+  all(d, y, q, now) { vault_(d, y, "all", now); const b = isle_(y).ban, g = J_(y.r[8], {}); [3, 4, 5, 7].forEach(i => { y.r[i] = "0"; }); y.r[10] = y.r[14] = ""; y.r[8] = g.gx || g.last ? JSON.stringify({ ...(g.gx ? { gx: g.gx, tc: g.tc || 0 } : {}), last: g.last, past: g.past }) : ""; y.r[9] = JSON.stringify(b ? { rs: now, ban: b } : { rs: now }); note_(d, y, "모든 기록이 초기화됨", now); },
   // 마지막 초기화를 되돌린다. 초기화한 뒤에 새로 얻은 것은 더한다
   undo(d, y, q, now) {
     const t = d.ss.getSheetByName(VAULT), v = t ? t.getDataRange().getValues().map(r => r.map(String)) : []; let i = v.length - 1; while (i > 0 && !(v[i][2] === y.r[0] && (v[i][1] === "isle" || v[i][1] === "all"))) i--;
     if (i < 1) no_("되돌릴 초기화가 없습니다."); const o = v[i].slice(2), s = J_(o[9], {}), b = isle_(y).ban; s.rs = now; if (b) s.ban = b; else delete s.ban;
     if (v[i][1] === "all") {
       [3, 4, 5, 7].forEach(c => { y.r[c] = String((+o[c] || 0) + (+y.r[c] || 0)); }); y.r[10] = JSON.stringify(sum_(J_(o[10], {}), wins_(y)));
-      const p = Object.assign(G0(), J_(o[8], {})), n = Object.assign(G0(), J_(y.r[8], {})); y.r[8] = JSON.stringify(Object.assign({}, p, { own: sum_(p.own, n.own), shard: p.shard + n.shard, opened: p.opened + n.opened, xb: (p.xb || 0) + (n.xb || 0), last: n.last || p.last }));
+      const p = Object.assign(G0(), J_(o[8], {})), n = Object.assign(G0(), J_(y.r[8], {})); y.r[8] = JSON.stringify(Object.assign({}, p, { own: sum_(p.own, n.own), shard: p.shard + n.shard, opened: p.opened + n.opened, xb: (p.xb || 0) + (n.xb || 0), ...(n.gx ? { gx: n.gx, tc: n.tc || 0 } : {}), last: n.last || p.last, past: [n.last ? 0 : p.last, ...(n.past || []), n.last ? p.last : 0, ...(p.past || [])].filter((e, i, l) => e && e.u !== (n.last || p.last).u && l.findIndex(z => z && z.u === e.u) === i).slice(0, 4) }));
     }
     y.r[9] = JSON.stringify(s); t.getRange(i + 1, 2).setValues([["되돌림"]]); note_(d, y, "초기화를 되돌림", now);
   }
@@ -261,7 +264,7 @@ function run_(d, q, now, adm) {
   const x = d.find(q.id), f = has(DO, q.a) && DO[q.a];
   if (!f) no_("잘못된 요청입니다.");
   if (!x || !x.r[2] || token_(x) !== q.tok) return { ok: 0, out: 1, say: "다시 로그인하십시오." };
-  return f(d, q, now, x);
+  gift_(d, x, now); return f(d, q, now, x);
 }
 function doPost(e) {
   let r; try { r = handle_(JSON.parse(e.postData.contents)); } catch (x) { r = { ok: 0, say: x && x.say || "처리하지 못했습니다. 잠시 뒤 다시 시도하십시오." }; if (!(x && x.say)) console.error(x && x.stack || x); }

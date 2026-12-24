@@ -10,14 +10,14 @@ export let W, st, own = {};
 let guest = null, edit = false, tab = "deco", brush = null, sel = -1, undo = [], dirty = 0, sent = 0, value = 0, notes = [], bw = 0, on = false, raf = 0, lastT = 0, slow = 0, dusty = 0, banner = 0;
 
 /* ---------- 저장 ---------- */
-const lk = () => "isle" + me.id;
+const lk = () => "isle" + me.id, known = o => Object.fromEntries(Object.entries(o).filter(([k]) => ITEMS[k]));   // 이 화면이 모르는 새 종은 빼고 본다
 export function boot() {
-  own = { ...me.g.own }; const b = me.isle.g, rs = me.isle.rs || 0; let a = store.get(lk()); if (a && (a.rs || 0) !== rs) a = null;   // 선생님이 초기화하면 이 휴대전화에 남은 섬도 버린다
+  own = known(me.g.own); const b = me.isle.g, rs = me.isle.rs || 0; let a = store.get(lk()); if (a && (a.rs || 0) !== rs) a = null;   // 선생님이 초기화하면 이 휴대전화에 남은 섬도 버린다
   st = D.clean(a && b ? (a.t >= b.t ? a : b) : a || b, own); if (!st.live.length) st.live = Object.keys(own).filter(k => "mwz".includes(k[0])).slice(0, 3); if (rs) st.rs = rs; fill(); value = D.vibe(st, G);
 }
 export function save(now) { st.t = Date.now(); store.set(lk(), st); dirty = 1; if (now) push(); }
 export async function push() { if (!dirty || !me || Date.now() - sent < 8000) return; dirty = 0; sent = Date.now(); const r = await call({ a: "save", g: st }); if (!r.ok) dirty = 1; }
-export const refresh = () => { if (!me) return; const raw = songs() - pend; if (pend && raw > base) pend = Math.max(0, pend - (raw - base)), base = raw; own = { ...me.g.own }; if (st && (st.rs || 0) !== (me.isle.rs || 0)) { boot(); store.set(lk(), st); if (on && !guest) show(); } if (st && on && !guest) { trayDraw(); hud(); } };
+export const refresh = () => { if (!me) return; const raw = songs() - pend; if (pend && raw > base) pend = Math.max(0, pend - (raw - base)), base = raw; own = known(me.g.own); if (st && (st.rs || 0) !== (me.isle.rs || 0)) { boot(); store.set(lk(), st); if (on && !guest) show(); } if (st && on && !guest) { trayDraw(); hud(); } };
 
 /* ---------- 음표 ---------- */
 // 선생님이 음표 획득을 정지한 동안: 줍기, 상자, 부탁 보상, 출격을 막는다. 상자와 부탁은 없어지지 않고 풀린 뒤에 받는다
@@ -139,7 +139,7 @@ function up(e) {
   P.delete(e.pointerId); const m = mode; if (P.size) return; mode = ""; const tap = s0 && s0.mv < 9 && Date.now() - s0.t < 500;
   if (m === "land") { brush.live = 0; changed(); trayDraw(); return; } if (m === "mon") { const o = held, near = Math.hypot(e.clientX - s0.x, e.clientY - s0.y) < 45; if (o.held) let_(); held = null; if (near && !edit) { pet(o); if (st.tut === 1) tut(2); } return; }   // 문지르거나 길게 눌러도 쓰다듬은 것으로 본다
   if (m === "item") { if (g) return dropIt(); if (tap) { choose(sel === s0.o.n ? -1 : s0.o.n); s0.o.anim = { t: .18, d: .5 }; FX.tap(); } return; }
-  if (m === "pan" && tap) { if (edit) { if (brush && brush.k) { g = { k: brush.k, n: -1, flip: 0 }; aim(e.clientX, e.clientY + 34); return dropIt(); } return choose(-1); } if (!guest) { const o = W.pick(e.clientX, e.clientY, "item"); if (o) { o.anim = { t: .18, d: .5 }; FX.tap(); const [x, z] = [o.x, o.z]; if (D.tagsOf(o.k).includes("mus")) { W.emote({ x, z, h: o.h }, "note2"); pluck(scale(Math.floor(Math.random() * 8) + 3), .15, .6); } } } }
+  if (m === "pan" && tap) { if (edit) { if (brush && brush.k) { g = { k: brush.k, n: -1, flip: 0 }; aim(e.clientX, e.clientY + 34); return dropIt(); } return choose(-1); } if (!guest) { const o = W.pick(e.clientX, e.clientY, "item"); if (o) { o.anim = { t: .18, d: .5 }; FX.tap(); const [x, z] = [o.x, o.z]; if (D.tagsOf(o.k).includes("mus")) { W.emote(o, "note2"); pluck(scale(Math.floor(Math.random() * 8) + 3), .15, .6); } } } }
 }
 function trayDown(e) {   // 가방에서 끌어 놓기. 살짝 누르면 붓처럼 여러 번 놓는다
   const b = e.target.closest("[data-item]"); if (!b) return; wake(); const k = b.dataset.item, x0 = e.clientX, y0 = e.clientY; let on2 = 0; const mv = v => { const dx = v.clientX - x0, dy = v.clientY - y0; if (!on2) { if (dy < -14 && Math.abs(dy) > Math.abs(dx) * .8) { on2 = 1; choose(-1); g = { k, n: -1, flip: 0 }; $("itray").style.overflowX = "hidden"; } else return; } v.preventDefault(); aim(v.clientX, v.clientY); }, done = v => { removeEventListener("pointermove", mv); removeEventListener("pointerup", done); removeEventListener("pointercancel", done); $("itray").style.overflowX = ""; if (on2) dropIt(); }; addEventListener("pointermove", mv, { passive: false }); addEventListener("pointerup", done); addEventListener("pointercancel", done);

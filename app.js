@@ -10,7 +10,7 @@ async function call(q, again = 2) {
   if (GUEST) return took(guestCall(q), Date.now());
   cls ||= await hex("cls" + K);
   const c = new AbortController(), t = setTimeout(() => c.abort(), 40000), t0 = Date.now(); let r;
-  try { r = await (await fetch(API, { method: "POST", signal: c.signal, headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ c: cls, ...(ses || {}), ...q }) })).json(); }
+  try { r = await (await fetch(API, { method: "POST", signal: c.signal, headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ c: cls, d: NEWEST, ...(ses || {}), ...q }) })).json(); }
   catch { if (again) { await new Promise(x => setTimeout(x, 1500)); return call(q, again - 1); } return { ok: 0, net: 1, say: "연결되지 않았습니다. 인터넷을 확인하고 다시 시도하십시오." }; } finally { clearTimeout(t); }
   if (r.busy && again) { await new Promise(x => setTimeout(x, 1500 + Math.random() * 3000)); return call(q, again - 1); }
   return took(r, t0);
@@ -206,7 +206,7 @@ function tickUI() {
   if (!me) return;
   document.body.classList.toggle("playing", st === "play");
   if (!$("play").disabled) $("play").textContent = waking ? "켜는 중" : st === "play" ? "잠시 멈추기" : lastT > 3 ? "이어 듣기" : "듣기 시작";
-  $("net").textContent = GUEST ? `체험판입니다. 기록은 이 기기에만 남고 ${Math.max(1, Math.ceil(trialLeft() / 36e5))}시간 뒤에 지워집니다.` : boss() ? "선생님 계정입니다. 횟수와 순위에 넣지 않습니다." : !started ? "" : net && net.on ? "선생님 화면에 연결되어 있습니다." : "선생님 화면에 연결하는 중입니다. 노래는 그대로 들을 수 있습니다.";
+  $("net").textContent = TESTW ? "테스트 월드입니다. 학생 기록에는 닿지 않습니다." : GUEST ? `체험판입니다. 기록은 이 기기에만 남고 ${Math.max(1, Math.ceil(trialLeft() / 36e5))}시간 뒤에 지워집니다.` : boss() ? "선생님 계정입니다. 횟수와 순위에 넣지 않습니다." : !started ? "" : net && net.on ? "선생님 화면에 연결되어 있습니다." : "선생님 화면에 연결하는 중입니다. 노래는 그대로 들을 수 있습니다.";
   $("s3").textContent = S.leaves.length ? `오늘 이탈 ${S.leaves.length}번` : "";
   const m = mineRow(), n = now();
   html("parts", Object.entries(PARTS).map(([k, v]) => `<button data-p="${k}" class="${COUNTED.includes(cur.mode) && cur.part === k ? "on" : ""}" aria-pressed="${COUNTED.includes(cur.mode) && cur.part === k}"><b class="t num">${m[k]}</b>${v}</button>`).join(""));
@@ -248,7 +248,8 @@ const cost = n => n === 10 ? GACHA.cost10 : GACHA.cost;
 function paintDraw() {
   GAME.Gacha.lobby();
   const b = (use, n, t, s, ok, c = "") => `<button class="btn t ${c}" data-use="${use}" data-n="${n}" ${ok ? "" : "disabled"}>${t}<small>${s}</small></button>`;
-  html("dbtn", (me.box ? (me.box > 1 ? b("box", Math.min(10, me.box), `상자 ${Math.min(10, me.box)}개 열기`, `가진 상자 ${me.box}개`, 1, "wide blue") : b("box", 1, "상자 열기", "가진 상자 1개", 1, "wide blue")) : "") + b("point", 1, "1번 뽑기", fmt(cost(1)) + "포인트", me.point >= cost(1)) + b("point", 10, "10번 뽑기", fmt(cost(10)) + "포인트", me.point >= cost(10)));
+  const two = me.box && me.g.tc ? "" : "wide ";   // 상자와 뽑기권이 함께 있으면 한 줄에 나란히 놓는다
+  html("dbtn", (me.box ? (me.box > 1 ? b("box", Math.min(10, me.box), `상자 ${Math.min(10, me.box)}개 열기`, `가진 상자 ${me.box}개`, 1, two + "blue") : b("box", 1, "상자 열기", "가진 상자 1개", 1, two + "blue")) : "") + (me.g.tc ? b("ticket", 10, "뽑기권 쓰기", `10회 뽑기권 ${me.g.tc}장`, 1, two + "gift") : "") + b("point", 1, "1번 뽑기", fmt(cost(1)) + "포인트", me.point >= cost(1)) + b("point", 10, "10번 뽑기", fmt(cost(10)) + "포인트", me.point >= cost(10)));
   html("odds", GRADES.map((x, i) => `<span style="color:${GC(i)}">${x} ${GACHA.odds[i]}%</span>`).join(""));
   $("dnote").textContent = "이미 가진 것이 나오면 조각을 받고, 도감에서 원하는 것으로 바꿀 수 있습니다.";
 }
@@ -259,13 +260,14 @@ function paintBook() {
   html("bseg", [...Object.entries(KINDS), ["set", "묶음"]].map(([k, v]) => `<button data-b="${k}" class="${bseg === k ? "on" : ""}">${v}</button>`).join(""));
   $("blist").classList.toggle("sets", bseg === "set");
   if (bseg === "set") return html("blist", Object.entries(SETS).map(([s, v]) => { const c = v.filter(k => g.own[k]).length; return `<div class="card"><div class="between"><span class="t">${s}</span><b>${c === 4 ? "완성, 상자 받음" : `${c} / 4`}</b></div><div class="four">${v.map(k => itemCard(k, "", !g.own[k])).join("")}</div></div>`; }).join(""));
-  html("blist", ks.filter(k => ITEMS[k][0] === bseg).sort((x, y) => ITEMS[x][2] - ITEMS[y][2]).map(k => { const o = ITEMS[k][2] < 0 || g.own[k]; return itemCard(k, k === skins() || k === isl().bg ? "사용 중" : g.own[k] > 1 ? g.own[k] + "번" : "", !o); }).join(""));
+  html("blist", ks.filter(k => ITEMS[k][0] === bseg).sort((x, y) => isNew(y) - isNew(x) || ITEMS[x][2] - ITEMS[y][2]).map(k => { const o = ITEMS[k][2] < 0 || g.own[k]; return itemCard(k, k === skins() || k === isl().bg ? "사용 중" : g.own[k] > 1 ? g.own[k] + "번" : isNew(k) ? "신규" : "", !o); }).join(""));
 }
 function sheet(h) { $("sheet").innerHTML = `<div>${h}</div>`; $("sheet").hidden = false; $("sheet").querySelector("button")?.focus({ preventScroll: true }); }
 const shut = () => { $("sheet").hidden = true; window.onSheet = null; };
+function skillText(k) { const s = "mwz".includes(k[0]) && k[1] === "_" && window.GAME && GAME.Stage.skillOf(k); const t = s && GAME.Stage.tierText(k); return s ? `<div class="skl" style="--c:${s.c}"><b class="t">${s.n}</b><p>${s.h}.${k[0] === "w" ? " 각성해서 더 자주 씁니다." : k[0] === "z" ? " 반짝 몬스터라서 더 자주 씁니다." : ""}</p>${t ? `<b class="t">${GRADES[ITEMS[k][2]]} ${t[0]}: ${t[1]}</b><p>${t[2]}.</p>` : ""}<b class="t">${s.u[0]}</b><p>출격 중에 고르는 전용 증강입니다. ${s.u[1]}.</p></div>` : ""; }
 function detail(k) {
   const [kd, nm, gr] = ITEMS[k], own = gr < 0 || me.g.own[k], c = GACHA.price[gr];
-  sheet(`<img class="pic ${own ? "" : "no"}" src="${pic(k)}" alt=""><h2 class="t">${nm}</h2><p><span class="tag" style="--c:${GC(gr)}">${gr < 0 ? "기본" : GRADES[gr]}</span> ${KINDS[kd]}</p>${!own ? `<button class="btn t" data-pick="${k}" ${me.g.shard >= c ? "" : "disabled"}>조각 ${c}개로 받기</button><p class="small">가진 조각 ${me.g.shard}개</p>` : kd === "skin" ? (k === skins() ? `<p>지금 쓰고 있는 모습입니다.</p>` : `<button class="btn t" data-skin="${k}">이 모습으로 바꾸기</button>`) : kd === "bg" ? (k === isl().bg ? `<p>지금 쓰고 있는 배경입니다.</p>` : `<button class="btn t" data-bg="${k}">이 배경으로 바꾸기</button>`) : `<p class="small">내 섬의 꾸미기에서 놓을 수 있습니다.</p>`}<button class="quiet" data-x>닫기</button>`);
+  sheet(`<img class="pic ${own ? "" : "no"}" src="${pic(k)}" alt=""><h2 class="t">${nm}</h2><p><span class="tag" style="--c:${GC(gr)}">${gr < 0 ? "기본" : GRADES[gr]}</span> ${KINDS[kd]}</p>${skillText(k)}${!own ? `<button class="btn t" data-pick="${k}" ${me.g.shard >= c ? "" : "disabled"}>조각 ${c}개로 받기</button><p class="small">가진 조각 ${me.g.shard}개</p>` : kd === "skin" ? (k === skins() ? `<p>지금 쓰고 있는 모습입니다.</p>` : `<button class="btn t" data-skin="${k}">이 모습으로 바꾸기</button>`) : kd === "bg" ? (k === isl().bg ? `<p>지금 쓰고 있는 배경입니다.</p>` : `<button class="btn t" data-bg="${k}">이 배경으로 바꾸기</button>`) : `<p class="small">내 섬의 꾸미기에서 놓을 수 있습니다.</p>`}<button class="quiet" data-x>닫기</button>`);
 }
 async function busy(b, q) { b.disabled = true; const r = await call(q); b.disabled = false; if (!r.ok) toast(r.say); return r.ok && r; }
 $("sheet").onclick = async e => {
@@ -295,21 +297,39 @@ $("blist").onclick = e => { const b = e.target.closest("button"); if (b) detail(
 $("dbtn").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) drawBox(b.dataset.use, +b.dataset.n); };
 // 공지사항: 새 공지는 한 번 저절로 뜨고, 위쪽 단추로 언제든 다시 본다
 const noteNew = () => notes.length && !boss() && notes[0].t > (store.get("nt" + me.id) || 0);
-function noteDot() { $("bnote").classList.toggle("dot", !!noteNew()); }
-function notice() {
-  if (notes.length) store.set("nt" + me.id, notes[0].t); noteDot();
+// 패치노트: 학생이 알아볼 바뀐 점만 적는다. 새 판을 맨 위에 더한다. 자세한 기록은 PATCH.md. 깜짝 선물처럼 미리 알리지 않기로 한 것은 적지 않는다
+const PATCH = [
+  ["2.1", "12월 25일", ["상자를 두드릴 때마다 색이 바뀝니다. 전설이 나올 때는 화면이 금빛으로 빛납니다.", "몬스터 크기가 동물에 따라 달라집니다. 고래는 크고 쥐는 작습니다.", "효과음을 새로 만들었습니다. 위쪽 스피커 단추로 줄이거나 끌 수 있습니다.", "출격에서 몬스터마다 전용 스킬을 씁니다. 도감에서 몬스터를 누르면 설명이 나옵니다.", "스킬은 등급마다 다릅니다. 희귀는 여운, 영웅은 마무리, 전설은 필살기가 이어집니다.", "스킬을 쓸 때 몬스터가 화면에 크게 나오고, 왼쪽 아래에 다음 스킬까지 남은 시간이 보입니다.", "출격 중에 고르는 전용 증강이 생겼습니다.", "출격에서 몬스터와 캐릭터가 저마다 다른 걸음으로 움직이고, 가는 쪽을 봅니다.", "스킬이 생긴 만큼 출격 2단계부터 적의 체력이 조금 늘었습니다.", "출격에서 적의 공격이 더 잘 보입니다.", "몬스터가 눈 감은 모습을 새로 그렸습니다.", "공지사항에서 패치노트를 볼 수 있습니다."]],
+  ["2.0", "12월 24일", ["크리스마스 버닝을 시작했습니다. 27일 밤 11시 59분까지 포인트와 상자가 두 배이고, 입장권은 두 곡에 1장입니다.", "뽑기에서 상자를 직접 두드려 열고 카드를 뒤집습니다. 확률은 그대로입니다.", "출격 무기 8종의 공격 모습을 새로 만들었습니다. 공격력은 그대로입니다.", "상자가 열리지 않던 오류를 고쳤습니다."]],
+  ["1.9", "12월 24일", ["화면을 나갔다 온 뒤 이어 듣기가 되지 않던 오류를 고쳤습니다.", "상자를 열 때 건너뛰기 단추가 생겼습니다.", "공지사항이 생겼습니다."]],
+  ["1.6", "12월 24일", ["출격에 입장권이 필요합니다. 노래를 들으면 받습니다.", "몬스터 쓰다듬기 부탁이 끝나지 않던 오류를 고쳤습니다."]],
+  ["1.4", "12월 24일", ["출격이 생겼습니다. 뽑은 몬스터 셋과 함께 싸웁니다.", "한 곡을 끝까지 들을 때마다 섬이 100미터씩 올라갑니다."]]
+], patchNew = () => !boss() && store.get("pt" + me.id) !== PATCH[0][0];
+function noteDot() { $("bnote").classList.toggle("dot", !!noteNew() || patchNew()); }
+function notice(tab) {
+  const pt = tab === "patch"; if (pt) store.set("pt" + me.id, PATCH[0][0]); else if (notes.length) store.set("nt" + me.id, notes[0].t); noteDot();
+  const seg = `<div class="seg ns"><button data-n="note" class="${pt ? "" : "on"}">공지</button><button data-n="patch" class="${pt ? "on" : patchNew() ? "dot" : ""}">패치노트</button></div>`;
+  window.onSheet = null; if (pt) { sheet(`<h2 class="t">공지사항</h2>${seg}<ul class="nl pn">${PATCH.map(([v, d, l]) => `<li><b class="t">${v}</b><time>${d}</time><ul>${l.map(x => `<li>${x}</li>`).join("")}</ul></li>`).join("")}</ul><button class="btn t blue" data-x>확인</button>`); window.onSheet = b => { if (!b || b.dataset.n !== "note") return false; notice(); return true; }; return; }
   const day = t => { const d = new Date(t + 9 * 36e5); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${d.getUTCHours()}시 ${String(d.getUTCMinutes()).padStart(2, "0")}분`; };
-  sheet(`<h2 class="t">공지사항</h2>${boss() ? `<div class="nw"><textarea id="nw" maxlength="500" rows="4" placeholder="모든 학생에게 보일 공지를 쓰십시오." aria-label="공지 내용"></textarea><button class="btn t" data-n="add">올리기</button></div>` : ""}<ul class="nl">${notes.map(n => `<li><time>${day(n.t)}</time><p>${esc(n.w)}</p>${boss() ? `<button class="quiet" data-n="del" data-u="${esc(n.u)}">지우기</button>` : ""}</li>`).join("") || "<li><p>아직 공지가 없습니다.</p></li>"}</ul><button class="btn t blue" data-x>${boss() ? "닫기" : "확인"}</button>`);
+  sheet(`<h2 class="t">공지사항</h2>${seg}${boss() ? `<div class="nw"><textarea id="nw" maxlength="500" rows="4" placeholder="모든 학생에게 보일 공지를 쓰십시오." aria-label="공지 내용"></textarea><button class="btn t" data-n="add">올리기</button></div>` : ""}<ul class="nl">${notes.map(n => `<li><time>${day(n.t)}</time><p>${esc(n.w)}</p>${boss() ? `<button class="quiet" data-n="del" data-u="${esc(n.u)}">지우기</button>` : ""}</li>`).join("") || "<li><p>아직 공지가 없습니다.</p></li>"}</ul><button class="btn t blue" data-x>${boss() ? "닫기" : "확인"}</button>`);
   if (boss()) $("nw").blur(); const u = newId();
   window.onSheet = async b => {
-    if (!b || !b.dataset.n) return false; const add = b.dataset.n === "add";
+    if (!b || !b.dataset.n) return false; if (b.dataset.n === "patch") { notice("patch"); return true; } if (b.dataset.n === "note") return true; const add = b.dataset.n === "add";
     if (add && !$("nw").value.trim()) { toast("공지 내용을 쓰십시오."); return true; }
     if (!add && !b.dataset.ok) { b.dataset.ok = 1; b.textContent = "한 번 더 누르면 지웁니다"; return true; }
     if (await busy(b, add ? { a: "notice", w: $("nw").value, u } : { a: "notice", del: b.dataset.u })) { toast(add ? "공지를 올렸습니다." : "공지를 지웠습니다."); notice(); } return true;
   };
 }
-$("bnote").onclick = notice;
+$("bnote").onclick = () => notice(!noteNew() && patchNew() ? "patch" : "");
+const sndName = () => { const v = store.get("sfx") || 0; $("bsnd").dataset.v = v; $("bsnd").setAttribute("aria-label", "효과음: " + ["켬", "작게", "끔"][v]); };   // 노래가 아니라 효과음만 바꾼다
+$("bsnd").onclick = () => { GAME.sound(((store.get("sfx") || 0) + 1) % 3); sndName(); toast(["효과음을 켰습니다. 노래 크기는 그대로입니다.", "효과음을 작게 했습니다. 노래 크기는 그대로입니다.", "효과음을 껐습니다. 노래 크기는 그대로입니다."][store.get("sfx")]); }; sndName();
 // 다른 창이 떠 있거나 출격 중이면 끝날 때까지 기다린다
+// 크리스마스 당일에 들어오면 받은 뽑기권을 한 번 알린다
+const giftPop = () => {
+  if (!me.g.gx || !me.g.tc || store.get("gx") === me.g.gx || $("app").hidden || !["sheet", "over", "reveal"].every(k => $(k).hidden) || document.hidden || document.body.classList.contains("hunt")) return;
+  store.set("gx", me.g.gx); sheet(`<div class="xmas"><h2 class="t">메리 크리스마스</h2><img src="${pic("x_shut")}" alt=""><b class="t">10회 뽑기권 1장</b><p>오늘 들어온 사람에게 드리는 선물입니다. 오늘 쓰지 않아도 없어지지 않습니다.</p><button class="btn t" data-gift="1">지금 뽑기</button><button class="quiet" data-x>나중에</button></div>`); GAME.FX.win();
+  window.onSheet = async b => { if (!b || !b.dataset.gift) return false; shut(); go("draw"); GAME.Gacha.open("ticket", 10); return true; };
+};
 const notePop = () => { if (noteNew() && !$("app").hidden && $("sheet").hidden && $("over").hidden && $("reveal").hidden && !document.hidden && !document.body.classList.contains("hunt")) notice(); };
 // 선생님 계정: 학생을 누르면 벌점과 초기화
 function manage(id) {
@@ -335,7 +355,7 @@ $("end").onclick = () => { if (!started) return toast("아직 듣기를 시작�
 
 // 열어 둔 화면이 옛 판에 머물지 않게, 새 판이 나오면 노래를 듣지 않을 때 스스로 새로 고친다
 const VER = +(document.currentScript.src.match(/v=(\d+)/) || [])[1]; let newer = 0;
-async function checkVer() { try { const v = +(await (await fetch("index.html?t=" + Date.now(), { cache: "no-store" })).text()).match(/app\.js\?v=(\d+)/)[1]; if (v > VER && sessionStorage.getItem("upd") !== String(v)) newer = v; } catch {} }
+async function checkVer() { if (TESTW) return; try { const v = +(await (await fetch("index.html?t=" + Date.now(), { cache: "no-store" })).text()).match(/app\.js\?v=(\d+)/)[1]; if (v > VER && sessionStorage.getItem("upd") !== String(v)) newer = v; } catch {} }
 function update() {
   if (!newer || st === "play" || waking || job || document.hidden || document.body.classList.contains("hunt") || $("v-isle").classList.contains("edit") || !["sheet", "over", "reveal"].every(k => $(k).hidden)) return;
   sessionStorage.setItem("upd", newer); if (ready) keepPos(); save(); GAME.Isle.push(); const u = new URL(location.href); u.searchParams.set("v", newer); newer = 0; started = false; setTimeout(() => location.replace(u), 600);
@@ -351,7 +371,7 @@ setInterval(() => {
   const n = performance.now(), dt = Math.min(2, (n - tick) / 1000); tick = n; if (!me) return;
   if (S.day !== dayOf(Date.now())) S = { ...fresh(), name: S.name, first: started ? Date.now() : 0 };
   unstick(); if (st === "play" && !a.paused) { if (!still) S.listen += dt; } else if (st === "play") { st = "pause"; keepPos(); send(); }   // 멈춤 신호 없이 꺼진 경우
-  tickUI(); notePop(); update(); beat++; if (beat % 300 === 20) checkVer(); if (started && beat % 8 === 0) { save(); send(); keepPos(); }
+  tickUI(); notePop(); giftPop(); update(); beat++; if (beat % 300 === 20) checkVer(); if (started && beat % 8 === 0) { save(); send(); keepPos(); }
   if (beat % 20 === 0) flush(); if (beat % 90 === 0 && !document.hidden) call({ a: "state" });
 }, 1000);
 
@@ -372,7 +392,7 @@ $("f").onsubmit = async e => {
 };
 (async () => {
   if (GUEST) {
-    document.body.classList.add("trial"); $("f").hidden = true; $("trial").hidden = false;
+    document.body.classList.add("trial"); if (TESTW) { $("trial").querySelector("b").textContent = "테스트 월드"; $("trial").querySelectorAll("p")[1].textContent = "올리기 전의 판을 먼저 해 보는 곳입니다. 학생 기록에는 닿지 않습니다."; $("tgo").textContent = "들어가기"; $("bnote").textContent = "도구"; $("bnote").onclick = testBox; } $("f").hidden = true; $("trial").hidden = false;
     try { words = JSON.parse(new TextDecoder().decode(await unlock("words"))); showTime(); } catch (e) { $("tgo").disabled = true; return toast(e.message === "net" ? "불러오지 못했습니다. 화면을 새로 고치십시오." : "체험판 주소가 올바르지 않습니다."); }
     const enter = () => { ses = { id: "guest", tok: "trial" }; store.set("ses", ses); const r = guestCall({ a: "state" }); took(r, Date.now()); inside(r); };
     if (trialLeft()) return enter(); if (store.get("trial")) $("tend").hidden = false; $("tgo").onclick = () => { trialStart(); S = fresh(); enter(); }; return;

@@ -5,7 +5,7 @@ const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/"))
 const dayOf = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const span = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}시간 ${m}분` : m ? `${m}분 ${s % 60}초` : `${s}초`; };
 // 체험판 링크(#g=)는 저장 칸도 따로 쓴다
-const GUEST = new URLSearchParams(location.hash.slice(1)).get("g"), PRE = GUEST ? "guest_" : "chorus_";
+const GUEST = window.TESTWORLD || new URLSearchParams(location.hash.slice(1)).get("g"), TESTW = !!window.TESTWORLD, PRE = TESTW ? "test_" : GUEST ? "guest_" : "chorus_";   // TESTW: 올리기 전의 판을 선생님이 먼저 해 보는 테스트 월드(server/stage.mjs). 서버로 보내지 않는다
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(PRE + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(PRE + k, JSON.stringify(v)); } catch {} }
