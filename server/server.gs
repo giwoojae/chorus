@@ -54,10 +54,10 @@ function settle_(d, now) {
     const t = b - 1; done = b;
     if (b > last && counted(t)) {
       const k = winKey(t);
-      ranked(d.kids, x => wins_(x)[k] || 0).forEach(o => { const p = RULE.win[o.r - 1] || 0; if (p) pay_(d, o.x, p, `${winName(k)} ${o.r}등`, now, true); d.log["순위 기록"].push([winName(k), o.r, o.x.r[0], o.x.r[1], o.n, p]); });
+      ranked(d.kids, x => wins_(x)[k] || 0).forEach(o => { const p = (RULE.win[o.r - 1] || 0) * boost(t); if (p) pay_(d, o.x, p, `${winName(k)} ${o.r}등`, now, true); d.log["순위 기록"].push([winName(k), o.r, o.x.r[0], o.x.r[1], o.n, p]); });
       if (block(t) === 3) {
         const day = `${kd(t).getUTCMonth() + 1}월 ${kd(t).getUTCDate()}일 누적`;
-        ranked(d.kids, x => totalAt_(x, k)).forEach(o => { const p = RULE.daily[o.r - 1] || 0; if (p) pay_(d, o.x, p, `${day} ${o.r}등`, now, true); d.log["순위 기록"].push([b >= RULE.end ? "최종 순위" : day, o.r, o.x.r[0], o.x.r[1], o.n, p]); });
+        ranked(d.kids, x => totalAt_(x, k)).forEach(o => { const p = (RULE.daily[o.r - 1] || 0) * boost(t); if (p) pay_(d, o.x, p, `${day} ${o.r}등`, now, true); d.log["순위 기록"].push([b >= RULE.end ? "최종 순위" : day, o.r, o.x.r[0], o.x.r[1], o.n, p]); });
       }
     }
   }
@@ -66,7 +66,7 @@ function settle_(d, now) {
 
 function view_(d, me, now) {
   const k = winKey(now);
-  const all = d.kids.map(x => ({ id: x.r[0], name: x.r[1], up: +x.r[3] || 0, main: +x.r[4] || 0, down: +x.r[5] || 0, win: wins_(x)[k] || 0, skin: isle_(x).skin, lv: (isle_(x).g || {}).lv || 1, hs: (isle_(x).g || {}).hs || 0, kinds: Object.keys(bag_(x).own).length, on: !!x.r[2] }));
+  const all = d.kids.map(x => ({ id: x.r[0], name: x.r[1], up: +x.r[3] || 0, main: +x.r[4] || 0, down: +x.r[5] || 0, win: wins_(x)[k] || 0, ev: evSongs(wins_(x)), skin: isle_(x).skin, lv: (isle_(x).g || {}).lv || 1, hs: (isle_(x).g || {}).hs || 0, kinds: Object.keys(bag_(x).own).length, on: !!x.r[2] }));
   const o = { ok: 1, now, all, notice: notices_() };
   if (me && boss_(me)) all.forEach(a => { const y = d.find(a.id); a.point = +y.r[7] || 0; a.ban = isle_(y).ban || 0; a.hold = isle_(y).hold || 0; });
   if (me) o.me = { id: me.r[0], name: me.r[1], point: +me.r[7] || 0, g: bag_(me), box: boxes_(me), day: dayCount(wins_(me), k.slice(0, 10)), isle: isle_(me), news: J_(me.r[14], []) };
@@ -75,7 +75,9 @@ function view_(d, me, now) {
 const bag_ = x => boss_(x) ? Object.assign(G0(), { own: Object.fromEntries([0, 1, 2, 3].flatMap(pool).map(k => [k, 1])) }) : own0_(Object.assign(G0(), J_(x.r[8], {})));
 // 처음부터 가진 장식과 친구
 const own0_ = g => { FIRST.forEach(k => { if (!g.own[k]) g.own[k] = 1; }); return g; };
-const boxes_ = x => { if (boss_(x)) return 10; const g = bag_(x); return Math.max(0, boxesEarned(total_(x), g.own, wins_(x)) - g.opened); };
+const boxes_ = x => { if (boss_(x)) return 10; const g = bag_(x); return Math.max(0, boxesEarned(total_(x), g.own, wins_(x)) + (g.xb || 0) - g.opened); };
+// 이벤트 동안 완성한 묶음은 상자를 두 배로 준다
+const setBonus_ = (g, was, now) => { const n = (setsDone(g.own) - was) * GACHA.setBox * (boost(now) - 1); if (n > 0) g.xb = (g.xb || 0) + n; };
 const isle_ = x => { const v = J_(x.r[9], {}); const o = { skin: v.skin || "s_a", bg: v.bg || "b_base", g: v.g || null }; if (v.rs) o.rs = v.rs; if (v.ban) o.ban = v.ban; if (v.hold) o.hold = v.hold; return o; };   // rs: 섬을 초기화한 때, ban: 출격을 막은 끝 시각
 // 공지사항: 선생님만 쓰고 지운다. 새것이 앞에 온다
 const notices_ = () => J_(P_().getProperty("NOTICE"), []);
@@ -112,7 +114,7 @@ const DO = {
       if (p.t - last < RULE.minGap * 1000) return res.push([p.u, "dup"]);
       last = p.t; seen.push(p.u); const c = PCOL[p.part], k = winKey(p.t);
       x.r[c] = String((+x.r[c] || 0) + 1); w[k] = (w[k] || 0) + 1;
-      pay_(d, x, RULE.perPlay, `${PARTS[p.part]} 완곡`, now, false);
+      pay_(d, x, RULE.perPlay * boost(p.t), `${PARTS[p.part]} 완곡${burning(p.t) ? ` (${EVENT.name} ${EVENT.x}배)` : ""}`, now, false);
       d.log["재생 기록"].push([stamp_(p.t), x.r[0], x.r[1], PARTS[p.part], MODES[p.mode]]); res.push([p.u, "ok"]);
     });
     if (res.some(r => r[1] === "ok")) {
@@ -127,22 +129,22 @@ const DO = {
     if (!boss_(x) && g.last && g.last.u === u) return Object.assign(view_(d, x, now), { got: g.last.got });
     if (boss_(x)); else if (q.use === "box") { if (boxes_(x) < n) no_("상자가 모자랍니다."); g.opened += n; }
     else { const c = n === 10 ? GACHA.cost10 : GACHA.cost; if ((+x.r[7] || 0) < c) no_("포인트가 모자랍니다."); pay_(d, x, -c, `뽑기 ${n}번`, now, false); }
-    const got = [];
+    const got = [], sets = setsDone(g.own);
     for (let i = 0; i < n; i++) {
       g.pity++; let v = Math.random() * 100, k = 0;
       if (g.pity >= GACHA.pity) k = 3; else while (k < 3 && v >= GACHA.odds[k]) v -= GACHA.odds[k++];
       if (k === 3) g.pity = 0;
-      const all = pool(k), gift = q.use === "box" && g.opened - n + i < GACHA.gift && !boss_(x), p = gift && all.some(z => !g.own[z]) ? all.filter(z => !g.own[z]) : all, id = p[Math.floor(Math.random() * p.length)], dup = g.own[id] && !boss_(x) ? GACHA.dup[k] : 0;
+      const all = pool(k), gift = q.use === "box" && g.opened - n + i < GACHA.gift && !boss_(x), p = gift && all.some(z => !g.own[z]) ? all.filter(z => !g.own[z]) : all, id = p[Math.floor(Math.random() * p.length)], dup = g.own[id] && !boss_(x) ? GACHA.dup[k] * boost(now) : 0;
       g.own[id] = (g.own[id] || 0) + 1; g.shard += dup; got.push([id, dup]);
     }
     if (boss_(x)) return Object.assign(view_(d, x, now), { got });
-    g.last = { u, got }; x.r[8] = JSON.stringify(g); d.touch(x);
+    setBonus_(g, sets, now); g.last = { u, got }; x.r[8] = JSON.stringify(g); d.touch(x);
     return Object.assign(view_(d, x, now), { got });
   },
   // 조각으로 원하는 것을 골라 산다
   pick(d, q, now, x) {
     const it = itemOf(q.item), g = bag_(x); if (!it || it[2] < 0) no_("없는 아이템입니다.");
-    if (!g.own[q.item]) { const c = GACHA.price[it[2]]; if (g.shard < c) no_("조각이 모자랍니다."); g.shard -= c; g.own[q.item] = 1; x.r[8] = JSON.stringify(g); d.touch(x); }
+    if (!g.own[q.item]) { const c = GACHA.price[it[2]]; if (g.shard < c) no_("조각이 모자랍니다."); const sets = setsDone(g.own); g.shard -= c; g.own[q.item] = 1; setBonus_(g, sets, now); x.r[8] = JSON.stringify(g); d.touch(x); }
     return view_(d, x, now);
   },
   isle(d, q, now, x) {
@@ -200,7 +202,7 @@ const MANAGE = {
     if (i < 1) no_("되돌릴 초기화가 없습니다."); const o = v[i].slice(2), s = J_(o[9], {}), b = isle_(y).ban; s.rs = now; if (b) s.ban = b; else delete s.ban;
     if (v[i][1] === "all") {
       [3, 4, 5, 7].forEach(c => { y.r[c] = String((+o[c] || 0) + (+y.r[c] || 0)); }); y.r[10] = JSON.stringify(sum_(J_(o[10], {}), wins_(y)));
-      const p = Object.assign(G0(), J_(o[8], {})), n = Object.assign(G0(), J_(y.r[8], {})); y.r[8] = JSON.stringify(Object.assign({}, p, { own: sum_(p.own, n.own), shard: p.shard + n.shard, opened: p.opened + n.opened, last: n.last || p.last }));
+      const p = Object.assign(G0(), J_(o[8], {})), n = Object.assign(G0(), J_(y.r[8], {})); y.r[8] = JSON.stringify(Object.assign({}, p, { own: sum_(p.own, n.own), shard: p.shard + n.shard, opened: p.opened + n.opened, xb: (p.xb || 0) + (n.xb || 0), last: n.last || p.last }));
     }
     y.r[9] = JSON.stringify(s); t.getRange(i + 1, 2).setValues([["되돌림"]]); note_(d, y, "초기화를 되돌림", now);
   }
