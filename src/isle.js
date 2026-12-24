@@ -172,8 +172,11 @@ function gift() { const i = altOf(songs()).i, was = st.alt ?? 0; if (i > was) { 
 
 /* ---------- 켜고 끄기 ---------- */
 function setEdit(v) { edit = v; brush = null; undo = []; W.grid(v); W.up = v ? 2.1 : .15; choose(-1); $("ied").hidden = !v; $("iundo").disabled = true; $("icard").hidden = true; if (v) { tab = "deco"; trayDraw(); $("itut").hidden = true; } else { push(); tut(st.tut); } hud(); }
+// 음표는 노래가 실제로 나아간 만큼만 떨어진다. 노래가 멈춘 채 박자만 되풀이되면 주지 않는다
+let bank = 0, seenH = 0;
+function paid() { const h = window.heardAll(); bank = Math.min(bank + h - seenH, BEAT * 3); seenH = h; if (bank < BEAT * .7) return false; bank -= BEAT; return true; }
 function mount() {
-  if (W) return; W = new World($("cv"), pic); W.goals = goals; W.onBeat = n => { if (!on || guest || !W.playing) return; // 친구가 적어도 심심하지 않게, 많아도 넘치지 않게: 박자마다 0.6~1.2개, 절정에는 두 배
+  if (W) return; W = new World($("cv"), pic); W.goals = goals; W.onBeat = n => { if (!on || guest || !W.playing || !paid()) return; // 친구가 적어도 심심하지 않게, 많아도 넘치지 않게: 박자마다 0.6~1.2개, 절정에는 두 배
     let c = Math.min(1.2, .5 + .08 * W.mons.length) * (W.fever > .5 ? 2 : 1); while (c > 0) { if (Math.random() < c) { const o = W.mons[Math.floor(Math.random() * W.mons.length)]; emit(o, o.id === "me" ? 1 : D.yieldOf(st, o.k)); o.sq = .5; } c--; } }; W.onEnjoy = o => { o.sq = .6; };
   const c = $("cv"); c.addEventListener("pointerdown", down); c.addEventListener("pointermove", move); c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up); c.addEventListener("wheel", e => { W.zoom *= e.deltaY > 0 ? .9 : 1.1; e.preventDefault(); }, { passive: false }); $("itray").addEventListener("pointerdown", trayDown); addEventListener("resize", () => on && W.resize());
   box().addEventListener("click", async e => {

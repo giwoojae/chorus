@@ -85,7 +85,8 @@ addEventListener("pointerdown", () => { if (started && S.awayFrom && !document.h
 /* ---------- 음원과 재생 ---------- */
 let sT = 0, sP = 0, sR = -1;
 function songNow() { const t = a.currentTime, p = performance.now(); if (a.paused) { sR = -1; return t; } const g = sT + (p - sP) / 1000 * a.playbackRate; if (sR < 0 || Math.abs(g - t) > .12) { sT = t; sP = p; sR = t; return t; } if (t !== sR) { sR = t; sT = g + (t - g) * .12; sP = p; return sT; } return g; }
-Object.assign(window, { songNow, songPos: () => lastT, playState: () => st });
+Object.assign(window, { songNow, songPos: () => lastT, playState: () => st, heardAll: () => real });
+let real = 0, far = 0;   // real: 노래가 실제로 앞으로 나아간 초. 같은 자리를 되풀이한 것은 더하지 않는다
 let cur = { part: "main", mode: "clear", ...(store.get("cur") || {}) }, ready = "", loading = 0, lastT = 0, heard = 0, words = [];
 const fileOf = c => c.mode === "all" || c.mode === "inst" ? c.mode : c.mode + "_" + c.part;
 const keepPos = () => store.set("pos", { f: ready, t: lastT, h: heard, d: dayOf(Date.now()) });
@@ -106,11 +107,11 @@ let job = null, blob = null, fixing = false;
 function load() { const f = fileOf(cur); if (f === ready) return Promise.resolve(true); if (job && job.f === f) return job.p; const j = job = { f }; j.p = load_(f).finally(() => { if (job === j) job = null; backUI(); }); backUI(); return j.p; }
 const backUI = () => { $("back").disabled = !!job; $("back").textContent = job ? "노래 불러오는 중" : "이어 듣기"; };
 async function load_(f) {
-  const my = ++loading; stop(); ready = ""; lastT = heard = 0; $("play").disabled = true; $("play").textContent = "불러오는 중";
+  const my = ++loading; stop(); ready = ""; lastT = heard = far = 0; $("play").disabled = true; $("play").textContent = "불러오는 중";
   try {
     const plain = await unlock(f, p => { if (my === loading) $("play").textContent = `불러오는 중 ${p}%`; }); if (my !== loading) return false;
     if (a.src) URL.revokeObjectURL(a.src); blob = new Blob([plain], { type: "audio/mpeg" }); a.src = URL.createObjectURL(blob); ready = f;
-    const p = store.get("pos"); if (p && p.f === f && p.d === dayOf(Date.now()) && p.t > 3) { lastT = p.t; heard = p.h; a.addEventListener("loadedmetadata", () => { a.currentTime = p.t; }, { once: true }); }
+    const p = store.get("pos"); if (p && p.f === f && p.d === dayOf(Date.now()) && p.t > 3) { lastT = far = p.t; heard = p.h; a.addEventListener("loadedmetadata", () => { a.currentTime = p.t; }, { once: true }); }
     $("play").disabled = false; tickUI(); return true;
   } catch { if (my === loading) { $("play").textContent = "다시 불러오기"; $("play").disabled = false; toast("음원을 불러오지 못했습니다. 인터넷 연결을 확인하십시오."); } return false; }
 }
@@ -140,8 +141,8 @@ a.addEventListener("seeking", () => { if (fixing) return; const t = a.currentTim
 a.addEventListener("ratechange", () => { if (a.playbackRate !== 1 && !window.TEST) a.playbackRate = 1; });
 a.addEventListener("timeupdate", () => {
   if (fixing) return; const d = a.duration || SONG, t = a.currentTime;
-  if (lastT > d - 3 * a.playbackRate && t < d * .5) { if (heard + d - lastT >= RULE.minGap) finish(); lastT = heard = t; GAME.Stage.songEnd(); }
-  else { const s = t - lastT; if (s > 0 && s < 2 * a.playbackRate) heard += s; if (s < 2 * a.playbackRate) lastT = t; }
+  if (lastT > d - 3 * a.playbackRate && t < d * .5) { if (heard + d - lastT >= RULE.minGap) finish(); lastT = heard = far = t; GAME.Stage.songEnd(); }
+  else { const s = t - lastT; if (s > 0 && s < 2 * a.playbackRate) heard += s; if (s < 2 * a.playbackRate) { lastT = t; if (t > far) { if (t - far < 2 * a.playbackRate) real += t - far; far = t; } else if (t < far - 3) far = t; } }
   showTime();
 });
 if (navigator.mediaSession) for (const k of ["seekto", "seekforward", "seekbackward", "previoustrack", "nexttrack"]) try { navigator.mediaSession.setActionHandler(k, () => {}); } catch {}
@@ -308,11 +309,16 @@ $("play").onclick = () => st === "play" && !a.paused ? stop() : play(); $("spaus
 $("back").onclick = () => { $("over").hidden = true; play(); };
 $("end").onclick = () => { if (!started) return toast("아직 듣기를 시작하지 않았습니다."); st = "done"; keepPos(); stop(); save(); send(); started = false; try { lock && lock.release(); } catch {} tickUI(); toast(`연습을 마쳤습니다. 오늘 들은 시간 ${span(S.listen)}`); };
 
-let tick = performance.now(), beat = 0;
+let tick = performance.now(), beat = 0, was = -1, still = 0;
+// 재생 중이라고 나오는데 노래가 5초 동안 나아가지 않으면 다시 붙인다. 그래도 안 되면 멈춘 것으로 바꾼다
+function unstick() {
+  if (st !== "play" || a.paused || fixing || document.hidden || real !== was) { was = real; still = 0; return; }
+  if (++still === 5) renew().then(start).catch(() => {}); if (still >= 14) { still = 0; stop(); toast("노래가 나오지 않아 멈췄습니다. 이어 듣기를 누르십시오."); }
+}
 setInterval(() => {
   const n = performance.now(), dt = Math.min(2, (n - tick) / 1000); tick = n; if (!me) return;
   if (S.day !== dayOf(Date.now())) S = { ...fresh(), name: S.name, first: started ? Date.now() : 0 };
-  if (st === "play" && !a.paused) S.listen += dt; else if (st === "play") { st = "pause"; keepPos(); send(); }   // 멈춤 신호 없이 꺼진 경우
+  unstick(); if (st === "play" && !a.paused) { if (!still) S.listen += dt; } else if (st === "play") { st = "pause"; keepPos(); send(); }   // 멈춤 신호 없이 꺼진 경우
   tickUI(); beat++; if (started && beat % 8 === 0) { save(); send(); keepPos(); }
   if (beat % 20 === 0) flush(); if (beat % 90 === 0 && !document.hidden) call({ a: "state" });
 }, 1000);
