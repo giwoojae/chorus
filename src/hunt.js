@@ -27,7 +27,7 @@ const suits = (k, n) => favOf(n).includes(weaponOf(k)), effOf = (k, n) => powOf(
 const PER = 5, left_ = () => { const r = all.find(x => x.id === me.id); return (r ? tot(r) : 0) - S().tk; };
 export const toGo = () => { tickets(); const n = left_(); return n < 0 ? PER - n : PER - n % PER; };   // 다음 입장권까지 남은 곡
 const free = () => me.id === "master" || now() >= RULE.end;
-const banned = () => (me.isle.ban || 0) > now();
+const banned = () => (me.isle.ban || 0) > now() || I.frozen();
 export function tickets() { if (banned()) return 0; if (free()) return 1; const s = S(), r = all.find(x => x.id === me.id), n = r ? tot(r) : 0; if (s.tk === undefined) { if (!r) return 0; s.tk = n - PER; I.save(true); } return Math.max(0, Math.floor((n - s.tk) / PER)); }
 const earns = () => COUNTED.includes(cur.mode) && counted(now());
 export const TRAIN = { a: ["공격력", 6], h: ["체력", 8], s: ["걸음", 2], m: ["자석", 10] }, trainCost = l => Math.round(40 * 1.32 ** l / 5) * 5, TMAX = 20;
@@ -60,6 +60,7 @@ function ground(k) {   // 한 장을 뒤집어 이어 붙여 이음매를 없앤
 
 /* ---------- 한 판 ---------- */
 export function begin(n = stage, sim) {
+  if (!sim && I.frozen()) { I.frozenSay(); return ui(); }
   if (!sim && banned()) { toast("선생님이 출격을 정지했습니다. 노래는 그대로 들을 수 있습니다."); return ui(); }
   if (!sim && !free()) { if (tickets() < 1) { toast(`입장권이 없습니다. ${toGo()}곡을 더 들으면 1장을 받습니다.`); ui(); return; } S().tk += PER; I.save(true); }
   const T = team(); stage = n; const hp = Math.round(100 * (1 + tr("h")));
@@ -234,7 +235,7 @@ export function ui() {
   html("sstage", `<button data-s="-1" ${stage < 2 ? "disabled" : ""} aria-label="이전 단계"><i></i></button><div><b class="t">${stage}단계</b><span>${m[1]}${stage <= t ? ", 성공함" : ""}</span><span class="fav">유리한 무기: ${favOf(stage).map(t => WEAPON[t].n).join(", ")}</span></div><button data-s="1" ${stage > t ? "disabled" : ""} aria-label="다음 단계"><i class="r"></i></button>`);
   html("steam", T.map((k, i) => `<button data-k="${i}" class="${suits(k, stage) ? "fit" : ""}" style="--c:${GC(ITEMS[k][2])}"><img src="${pic(k)}" alt=""><span>${WEAPON[weaponOf(k)].n}</span></button>`).join("") + `<button data-k="t" class="tr"><b class="t">훈련</b><span>음표 ${num(S().notes)}</span></button>`);
   const k = tickets(), b = $("sgo"), can = earns(); b.disabled = !k && p || banned(); b.classList.toggle("long", !free());
-  b.textContent = banned() ? "출격 정지 중" : free() ? (p ? "출격" : "노래 켜고 출격") : k ? `출격 (입장권 ${num(k)}장)` : !counted(now()) ? "아침 6시부터 입장권을 받습니다" : !can ? "이 방식은 입장권이 없습니다" : `${toGo()}곡 더 들으면 입장권 1장`;
+  b.textContent = I.frozen() ? "음표 획득 정지 중" : banned() ? "출격 정지 중" : free() ? (p ? "출격" : "노래 켜고 출격") : k ? `출격 (입장권 ${num(k)}장)` : !counted(now()) ? "아침 6시부터 입장권을 받습니다" : !can ? "이 방식은 입장권이 없습니다" : `${toGo()}곡 더 들으면 입장권 1장`;
 }
 function pickTeam(i) {
   const T = team(), L = mine().sort((x, y) => T.includes(y) - T.includes(x) || effOf(y, stage) - effOf(x, stage)); sheet(`<h2 class="t">같이 갈 몬스터</h2><p class="small">${stage}단계는 <b>${favOf(stage).map(t => WEAPON[t].n).join(", ")}</b> 몬스터의 힘이 1.5배입니다.<br>모은 몬스터 ${dex()}종, 모든 공격 +${dex()}%</p><button class="btn t blue" data-auto>가장 강한 셋으로</button><div class="mons">${L.map(k => `<button data-m="${k}" class="${T[i] === k ? "on" : T.includes(k) ? "in" : ""}" style="--c:${GC(ITEMS[k][2])}"><img src="${pic(k)}" alt=""><b>${ITEMS[k][1]}</b><span>${WEAPON[weaponOf(k)].n}</span><em>힘 ${Math.round(effOf(k, stage) * 100)}${suits(k, stage) ? " (1.5배)" : ""}</em></button>`).join("")}</div><button class="quiet" data-x>닫기</button>`);

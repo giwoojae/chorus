@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#14123a"><title>나로월드2</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="app.css?v=16"><link rel="stylesheet" href="game.css?v=16">
+<link rel="stylesheet" href="app.css?v=17"><link rel="stylesheet" href="game.css?v=17">
 </head><body>
 <main id="enter">
  <h1 class="logo" aria-label="나로월드2, 나로부터 시작되리"><svg viewBox="0 0 356 226" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#ffe98a"/><stop offset="1" stop-color="#ffb11f"/></linearGradient><linearGradient id="lgw" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="104"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#ffe98a"/><stop offset="1" stop-color="#ffab14"/></linearGradient><linearGradient id="lg2" x1="0" x2="1"><stop offset="0" stop-color="#ff7aa8"/><stop offset=".45" stop-color="#ff3f6d"/><stop offset="1" stop-color="#b3184f"/></linearGradient><linearGradient id="lg3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6b0"/><stop offset=".4" stop-color="#ffb11f"/><stop offset="1" stop-color="#ff3f6d00"/></linearGradient></defs>
@@ -23,7 +23,7 @@
  <p class="small">듣는 동안 이 화면을 켜 두십시오. 다른 앱이나 다른 탭으로 옮기거나 화면을 끄거나 작은 창, 화면 분할로 쓰면 노래가 멈추고, 이름과 함께 이탈 횟수와 시간이 선생님 화면에 표시됩니다.</p>
 </main>
 <div id="app" hidden>
- <header><div class="pill" id="hname"></div><div class="pill num"><i class="coin"></i><span id="hpt">0</span></div></header>
+ <header><div class="hl"><div class="pill" id="hname"></div><button class="pill" id="bnote">공지</button></div><div class="pill num"><i class="coin"></i><span id="hpt">0</span></div></header>
  <section id="v-isle" hidden><canvas id="cv"></canvas><div id="ilab"></div><div id="ifx"></div>
   <div class="itop"><div id="ilv"></div><div class="iright"><div class="pill num note"><i class="nt"></i><span id="inote">0</span></div><button id="ialt"></button></div></div>
   <div id="ireq"></div>
@@ -55,5 +55,5 @@
 <div id="over" role="alertdialog" aria-labelledby="ot" hidden><div><h2 class="t" id="ot"></h2><p id="od"></p><button class="btn t" id="back">이어 듣기</button></div></div>
 <div id="toast" role="status"></div>
 <audio id="a" loop playsinline></audio>
-<script src="mqtt.min.js"></script><script src="config.js?v=16"></script><script src="core.js?v=16"></script><script src="rules.js?v=16"></script><script src="game.js?v=16"></script><script src="app.js?v=16"></script>
+<script src="mqtt.min.js"></script><script src="config.js?v=17"></script><script src="core.js?v=17"></script><script src="rules.js?v=17"></script><script src="game.js?v=17"></script><script src="app.js?v=17"></script>
 </body></html>

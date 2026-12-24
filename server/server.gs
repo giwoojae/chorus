@@ -67,8 +67,8 @@ function settle_(d, now) {
 function view_(d, me, now) {
   const k = winKey(now);
   const all = d.kids.map(x => ({ id: x.r[0], name: x.r[1], up: +x.r[3] || 0, main: +x.r[4] || 0, down: +x.r[5] || 0, win: wins_(x)[k] || 0, skin: isle_(x).skin, lv: (isle_(x).g || {}).lv || 1, hs: (isle_(x).g || {}).hs || 0, kinds: Object.keys(bag_(x).own).length, on: !!x.r[2] }));
-  const o = { ok: 1, now, all };
-  if (me && boss_(me)) all.forEach(a => { const y = d.find(a.id); a.point = +y.r[7] || 0; a.ban = isle_(y).ban || 0; });
+  const o = { ok: 1, now, all, notice: notices_() };
+  if (me && boss_(me)) all.forEach(a => { const y = d.find(a.id); a.point = +y.r[7] || 0; a.ban = isle_(y).ban || 0; a.hold = isle_(y).hold || 0; });
   if (me) o.me = { id: me.r[0], name: me.r[1], point: +me.r[7] || 0, g: bag_(me), box: boxes_(me), day: dayCount(wins_(me), k.slice(0, 10)), isle: isle_(me), news: J_(me.r[14], []) };
   return o;
 }
@@ -76,7 +76,15 @@ const bag_ = x => boss_(x) ? Object.assign(G0(), { own: Object.fromEntries([0, 1
 // 처음부터 가진 장식과 친구
 const own0_ = g => { FIRST.forEach(k => { if (!g.own[k]) g.own[k] = 1; }); return g; };
 const boxes_ = x => { if (boss_(x)) return 10; const g = bag_(x); return Math.max(0, boxesEarned(total_(x), g.own, wins_(x)) - g.opened); };
-const isle_ = x => { const v = J_(x.r[9], {}); const o = { skin: v.skin || "s_a", bg: v.bg || "b_base", g: v.g || null }; if (v.rs) o.rs = v.rs; if (v.ban) o.ban = v.ban; return o; };   // rs: 섬을 초기화한 때, ban: 출격을 막은 끝 시각
+const isle_ = x => { const v = J_(x.r[9], {}); const o = { skin: v.skin || "s_a", bg: v.bg || "b_base", g: v.g || null }; if (v.rs) o.rs = v.rs; if (v.ban) o.ban = v.ban; if (v.hold) o.hold = v.hold; return o; };   // rs: 섬을 초기화한 때, ban: 출격을 막은 끝 시각
+// 공지사항: 선생님만 쓰고 지운다. 새것이 앞에 온다
+const notices_ = () => J_(P_().getProperty("NOTICE"), []);
+function notice_(q, now) {
+  const L = notices_(), u = String(q.u || "").slice(0, 24), w = String(q.w || "").trim().slice(0, 500);
+  if (q.del) { P_().setProperty("NOTICE", JSON.stringify(L.filter(n => n.u !== String(q.del)))); return; }
+  if (!w || !u) no_("공지 내용을 쓰십시오."); if (L.some(n => n.u === u)) return;
+  const N = [{ u, t: now, w }].concat(L).slice(0, 10); while (JSON.stringify(N).length > 2800) N.pop(); P_().setProperty("NOTICE", JSON.stringify(N));
+}
 const token_ = x => sha_(P_().getProperty("KEY") + x.r[0] + x.r[2]);
 const pin_ = (x, pin) => sha_(P_().getProperty("KEY") + "pin" + x.r[0] + pin).slice(0, 24);
 
@@ -150,7 +158,7 @@ const DO = {
     const c = v => Math.max(0, Math.min(1e9, Math.floor(+v) || 0));
     g.put = (Array.isArray(g.put) ? g.put : []).filter(p => Array.isArray(p) && itemOf(p[0]) && own[p[0]] && ["house", "deco"].includes(ITEMS[p[0]][0])).slice(0, 200).map(p => [p[0], n(p[1]), n(p[2]), p[3] ? 1 : 0]);
     g.land = (Array.isArray(g.land) ? g.land : []).filter(p => Array.isArray(p) && /^[a-z]$/.test(p[0])).slice(0, 400).map(p => [p[0], n(p[1]), n(p[2])]);
-    g.live = (Array.isArray(g.live) ? g.live : []).filter(k => itemOf(k) && own[k] && ["mon", "rare"].includes(ITEMS[k][0])).slice(0, 40); g.t = Math.min(c(g.t) , now + 6e4); g.t = +q.g.t > 0 ? g.t : now;
+    g.live = (Array.isArray(g.live) ? g.live : []).filter(k => itemOf(k) && own[k] && ["mon", "rare"].includes(ITEMS[k][0])).slice(0, 40); g.t = Math.min(Math.max(0, Math.floor(+g.t) || 0), now + 6e4); g.t = +q.g.t > 0 ? g.t : now;
     ["lv", "s", "notes", "all", "done", "tut", "alt", "enc", "hs", "seen"].forEach(k => { if (k in g) g[k] = c(g[k]); }); old.g = g; const s = JSON.stringify(old); if (s.length > 30000) no_("섬이 너무 커서 저장하지 못했습니다.");
     x.r[9] = s; d.touch(x); return { ok: 1, now };
   },
@@ -162,6 +170,7 @@ const DO = {
     const f = has(MANAGE, q.k) && MANAGE[q.k]; if (!f) no_("잘못된 요청입니다.");
     f(d, y, q, now, String(q.why || "").trim().slice(0, 30)); x.r[12] = JSON.stringify(seen.concat(u).slice(-40)); d.touch(y); d.touch(x); return view_(d, x, now);
   },
+  notice(d, q, now, x) { if (!boss_(x)) no_("선생님 계정만 할 수 있습니다."); notice_(q, now); return view_(d, x, now); },
   visit(d, q, now, x) { const y = d.find(q.who); if (!y || boss_(y) && y !== x) no_("명단에 없는 학생입니다."); const v = isle_(y), g = v.g; return { ok: 1, name: y.r[1], isle: { skin: v.skin, bg: v.bg, g: g && { v: 2, t: g.t, s: g.s, land: g.land, put: g.put, live: g.live, lv: g.lv } } }; }
 };
 const note_ = (d, y, t, now) => { y.r[14] = JSON.stringify(J_(y.r[14], []).concat({ t: now, w: t, p: 0 }).slice(-8)); d.log["포인트 내역"].push([stamp_(now), y.r[0], y.r[1], t, 0, +y.r[7] || 0]); };
@@ -180,6 +189,7 @@ const MANAGE = {
     y.r[10] = JSON.stringify(w); note_(d, y, `벌점으로 ${n}곡을 뺌` + (why ? ": " + why : ""), now);
   },
   ban(d, y, q, now, why) { const v = isle_(y), t = q.n === "today" ? Math.floor((now + KST) / DAY) * DAY + DAY - KST : q.n === "end" ? RULE.end : 0; if (t) v.ban = t; else delete v.ban; y.r[9] = JSON.stringify(v); note_(d, y, (!t ? "출격 정지가 풀림" : q.n === "end" ? "연습 기간 끝까지 출격 정지" : "오늘 하루 출격 정지") + (why ? ": " + why : ""), now); },
+  hold(d, y, q, now, why) { const v = isle_(y), m = Math.min(Math.max(0, Math.floor(+q.n) || 0), 1440); if (m) v.hold = now + m * 6e4; else delete v.hold; y.r[9] = JSON.stringify(v); note_(d, y, (m ? `${m}분 동안 음표 획득 정지` : "음표 획득 정지가 풀림") + (why ? ": " + why : ""), now); },
   pin(d, y, q, now) { y.r[2] = ""; y.r[13] = ""; d.log["포인트 내역"].push([stamp_(now), y.r[0], y.r[1], "비밀번호 초기화", 0, +y.r[7] || 0]); },
   isle(d, y, q, now) { vault_(d, y, "isle", now); const v = isle_(y); v.g = null; v.rs = now; y.r[9] = JSON.stringify(v); note_(d, y, "섬과 출격 기록이 초기화됨", now); },
   // 이름과 비밀번호, 이미 센 곡의 번호는 남긴다
@@ -196,6 +206,7 @@ const MANAGE = {
   }
 };
 const ADMIN = {
+  notice(d, q, now) { notice_(q, now); return { ok: 1, notice: notices_() }; },
   view(d, q, now) { const v = view_(d, null, now); v.all.forEach(a => { a.point = +d.find(a.id).r[7] || 0; }); v.sheet = d.ss.getUrl(); return v; },
   resetpin(d, q, now) { const x = d.find(q.id); if (!x) no_("명단에 없는 학생입니다."); x.r[2] = ""; x.r[13] = ""; d.touch(x); return ADMIN.view(d, q, now); },
   give(d, q, now) { const x = d.find(q.id), p = Math.round(+q.point); if (!x || !p || Math.abs(p) > 5000) no_("학생과 포인트를 확인하십시오."); pay_(d, x, Math.max(p, -(+x.r[7] || 0)), "선생님이 조정", now, true); return ADMIN.view(d, q, now); },

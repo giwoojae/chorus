@@ -5,7 +5,7 @@ let toastT; const toast = m => { $("toast").textContent = m; $("toast").classLis
 
 /* ---------- 서버 ---------- */
 const K = new URLSearchParams(location.hash.slice(1)).get("k") || store.get("k");
-let cls, me = null, all = [], off = 0, seen = 0, ses = store.get("ses");
+let notes = [], cls, me = null, all = [], off = 0, seen = 0, ses = store.get("ses");
 async function call(q, again = 2) {
   cls ||= await hex("cls" + K);
   const c = new AbortController(), t = setTimeout(() => c.abort(), 40000), t0 = Date.now(); let r;
@@ -14,7 +14,7 @@ async function call(q, again = 2) {
   if (r.busy && again) { await new Promise(x => setTimeout(x, 1500 + Math.random() * 3000)); return call(q, again - 1); }
   if (r.now) off = r.now - (t0 + Date.now()) / 2;
   if (r.out && ses) { ses = null; store.set("ses", null); location.reload(); }
-  if (r.me && r.now > seen) { seen = r.now; me = r.me; all = r.all; paint(); news(); if (window.GAME) { GAME.Isle.refresh(); GAME.Isle.hud(); } }
+  if (r.me && r.now > seen) { seen = r.now; me = r.me; all = r.all; notes = r.notice || []; noteDot(); paint(); news(); if (window.GAME) { GAME.Isle.refresh(); GAME.Isle.hud(); } }
   return r;
 }
 const now = () => Date.now() + off;
@@ -288,13 +288,32 @@ $("rseg").onclick = e => { const b = e.target.closest("button"); if (b) { rseg =
 $("bseg").onclick = e => { const b = e.target.closest("button"); if (b) { bseg = b.dataset.b; paintBook(); } };
 $("blist").onclick = e => { const b = e.target.closest("button"); if (b) detail(b.dataset.k); };
 $("dbtn").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) drawBox(b.dataset.use, +b.dataset.n); };
+// 공지사항: 새 공지는 한 번 저절로 뜨고, 위쪽 단추로 언제든 다시 본다
+const noteNew = () => notes.length && !boss() && notes[0].t > (store.get("nt" + me.id) || 0);
+function noteDot() { $("bnote").classList.toggle("dot", !!noteNew()); }
+function notice() {
+  if (notes.length) store.set("nt" + me.id, notes[0].t); noteDot();
+  const day = t => { const d = new Date(t + 9 * 36e5); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${d.getUTCHours()}시 ${String(d.getUTCMinutes()).padStart(2, "0")}분`; };
+  sheet(`<h2 class="t">공지사항</h2>${boss() ? `<div class="nw"><textarea id="nw" maxlength="500" rows="4" placeholder="모든 학생에게 보일 공지를 쓰십시오." aria-label="공지 내용"></textarea><button class="btn t" data-n="add">올리기</button></div>` : ""}<ul class="nl">${notes.map(n => `<li><time>${day(n.t)}</time><p>${esc(n.w)}</p>${boss() ? `<button class="quiet" data-n="del" data-u="${esc(n.u)}">지우기</button>` : ""}</li>`).join("") || "<li><p>아직 공지가 없습니다.</p></li>"}</ul><button class="btn t blue" data-x>${boss() ? "닫기" : "확인"}</button>`);
+  if (boss()) $("nw").blur(); const u = newId();
+  window.onSheet = async b => {
+    if (!b || !b.dataset.n) return false; const add = b.dataset.n === "add";
+    if (add && !$("nw").value.trim()) { toast("공지 내용을 쓰십시오."); return true; }
+    if (!add && !b.dataset.ok) { b.dataset.ok = 1; b.textContent = "한 번 더 누르면 지웁니다"; return true; }
+    if (await busy(b, add ? { a: "notice", w: $("nw").value, u } : { a: "notice", del: b.dataset.u })) { toast(add ? "공지를 올렸습니다." : "공지를 지웠습니다."); notice(); } return true;
+  };
+}
+$("bnote").onclick = notice;
+// 다른 창이 떠 있거나 출격 중이면 끝날 때까지 기다린다
+const notePop = () => { if (noteNew() && !$("app").hidden && $("sheet").hidden && $("over").hidden && $("reveal").hidden && !document.hidden && !document.body.classList.contains("hunt")) notice(); };
 // 선생님 계정: 학생을 누르면 벌점과 초기화
 function manage(id) {
-  const x = all.find(o => o.id === id); if (!x) return; const ban = (x.ban || 0) > now(), b = (k, n, t, c = "") => `<button data-g="${k}" data-n="${n}" class="${c}">${t}</button>`;
-  sheet(`<h2 class="t">${esc(x.name)}</h2><p>누적 ${tot(x)}곡, ${fmt(x.point || 0)}포인트${ban ? ", 출격 정지 중" : ""}</p>
+  const x = all.find(o => o.id === id); if (!x) return; const ban = (x.ban || 0) > now(), hold = (x.hold || 0) > now(), b = (k, n, t, c = "") => `<button data-g="${k}" data-n="${n}" class="${c}">${t}</button>`;
+  sheet(`<h2 class="t">${esc(x.name)}</h2><p>누적 ${tot(x)}곡, ${fmt(x.point || 0)}포인트${ban ? ", 출격 정지 중" : ""}${hold ? `, 음표 정지 ${Math.ceil((x.hold - now()) / 6e4)}분 남음` : ""}</p>
 <div class="mg"><input id="mwhy" maxlength="30" placeholder="사유 (학생에게 보임)" aria-label="사유"><b>포인트</b><div>${b("point", -50, "50 빼기")}${b("point", -100, "100 빼기")}${b("point", -300, "300 빼기")}${b("point", 100, "100 주기")}</div>
 <b>곡 수</b><div>${b("song", 1, "1곡 빼기")}${b("song", 5, "5곡 빼기")}${b("song", 10, "10곡 빼기")}</div>
 <b>출격</b><div>${ban ? b("ban", "off", "정지 풀기") : b("ban", "today", "오늘 정지") + b("ban", "end", "끝까지 정지")}</div>
+<b>음표 획득</b><div>${hold ? b("hold", 0, "정지 풀기") : b("hold", 30, "30분 정지") + b("hold", 60, "1시간 정지")}</div>
 <b>초기화</b><div>${b("pin", "", "비밀번호", "r")}${b("isle", "", "섬과 출격", "r")}${b("all", "", "전부", "r")}${b("undo", "", "되돌리기")}</div></div>
 <div class="two"><button class="btn t blue" data-g="visit">섬 구경</button><button class="btn t blue" data-x>닫기</button></div>`);
   window.onSheet = async b => {
@@ -319,7 +338,7 @@ setInterval(() => {
   const n = performance.now(), dt = Math.min(2, (n - tick) / 1000); tick = n; if (!me) return;
   if (S.day !== dayOf(Date.now())) S = { ...fresh(), name: S.name, first: started ? Date.now() : 0 };
   unstick(); if (st === "play" && !a.paused) { if (!still) S.listen += dt; } else if (st === "play") { st = "pause"; keepPos(); send(); }   // 멈춤 신호 없이 꺼진 경우
-  tickUI(); beat++; if (started && beat % 8 === 0) { save(); send(); keepPos(); }
+  tickUI(); notePop(); beat++; if (started && beat % 8 === 0) { save(); send(); keepPos(); }
   if (beat % 20 === 0) flush(); if (beat % 90 === 0 && !document.hidden) call({ a: "state" });
 }, 1000);
 

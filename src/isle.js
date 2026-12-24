@@ -20,6 +20,9 @@ export async function push() { if (!dirty || !me || Date.now() - sent < 8000) re
 export const refresh = () => { if (!me) return; const raw = songs() - pend; if (pend && raw > base) pend = Math.max(0, pend - (raw - base)), base = raw; own = { ...me.g.own }; if (st && (st.rs || 0) !== (me.isle.rs || 0)) { boot(); store.set(lk(), st); if (on && !guest) show(); } if (st && on && !guest) { trayDraw(); hud(); } };
 
 /* ---------- 음표 ---------- */
+// 선생님이 음표 획득을 정지한 동안: 줍기, 상자, 부탁 보상, 출격을 막는다. 상자와 부탁은 없어지지 않고 풀린 뒤에 받는다
+export const frozen = () => (me.isle.hold || 0) > now();
+export const frozenSay = () => toast(`선생님이 음표 획득을 정지했습니다. ${Math.ceil((me.isle.hold - now()) / 6e4)}분 뒤에 풀립니다. 노래는 그대로 들을 수 있습니다.`);
 export function earn(n, x, y) { n = Math.round(n); if (!n) return; st.notes += n; if (n > 0) { st.all += n; } const e = $("inote"); if (e) { e.textContent = num(st.notes); e.parentNode.classList.remove("bump"); void e.offsetWidth; e.parentNode.classList.add("bump"); } if (x !== undefined) pop(`+${n}`, x, y, "gain"); save(); }
 function pop(t, x, y, c = "") { const e = document.createElement("i"); e.className = "pop " + c; e.textContent = t; e.style.left = x + "px"; e.style.top = y + "px"; $("ifx").append(e); setTimeout(() => e.remove(), 1000); }
 function emit(o, v, fast) {
@@ -27,7 +30,7 @@ function emit(o, v, fast) {
   const e = W.bit(t, sx, o.h, sz, v >= 3 ? .62 : .5, { top: 1 }); Object.assign(e, { v, age: 0, tx, tz, keep(e, dt) { e.age += dt; const p = Math.min(1, e.age / .75); if (e.got) { e.got += dt; const s = e.s * Math.max(0, 1 - e.got * 4); e.b.position.y += dt * 5; e.b.scale.setScalar(s); if (e.got > .25) end(e); return; } e.b.position.set(sx + (tx - sx) * p, .32 + o.h * (1 - p) + Math.sin(p * 3.14) * 1.1 + (p === 1 ? Math.sin(e.age * 3 + tx) * .06 : 0), sz + (tz - sz) * p); e.b.scale.setScalar(e.s * Math.min(1, p * 2 + .2) * (p === 1 ? 1 + .06 * Math.sin(e.age * 6) : 1)); e.b.material.opacity = e.age > 13 ? .5 + .5 * Math.sin(e.age * 12) : 1; if (e.age > 16) { earn(Math.max(1, Math.floor(e.v / 2))); end(e); } } }); notes.push(e);
 }
 function end(e) { e.dead = 1; notes = notes.filter(n => n !== e); }
-function sweep(x, y, r = 46) { let hit = 0; for (const e of [...notes]) { if (e.got || e.age < .25) continue; const p = W.screen(e.b.position.x, e.b.position.y + W.root.position.y, e.b.position.z); if (Math.hypot(p[0] - x, p[1] - y) < r) { e.got = .001; hit = 1; earn(e.v, p[0], p[1]); ask("note", e.v); FX.coin(); } } for (const s of spots) if (!s.got) { const p = W.screen(s.x, .3, s.z); if (Math.hypot(p[0] - x, p[1] - y) < r) { hit = 1; dig(s, p); } } return hit; }
+function sweep(x, y, r = 46) { let hit = 0; for (const e of [...notes]) { if (e.got || e.age < .25) continue; const p = W.screen(e.b.position.x, e.b.position.y + W.root.position.y, e.b.position.z); if (Math.hypot(p[0] - x, p[1] - y) < r) { e.got = .001; hit = 1; earn(e.v, p[0], p[1]); ask("note", e.v); FX.coin(); } } if (!frozen()) for (const s of spots) if (!s.got) { const p = W.screen(s.x, .3, s.z); if (Math.hypot(p[0] - x, p[1] - y) < r) { hit = 1; dig(s, p); } } return hit; }
 
 /* ---------- 반짝이는 자리: 6시간마다 셋 ---------- */
 let spots = [];
@@ -42,7 +45,7 @@ function checkReq() { for (const r of st.req) if (!["pet", "note", "kill", "song
 // 섬에 있는 몬스터가 줄면 쓰다듬을 수도 줄인다
 function petFit() { for (const r of st.req) if (r.k === "pet") { const m = Math.max(1, Math.min(r.n, st.live.length)); if (m < r.n) { r.n = m; r.t = `몬스터 ${m}마리 쓰다듬기`; if (r.c >= m) ready(r); } } }
 function reqDraw() { const e = $("ireq"); if (!e || guest || !st) return; petFit(); html("ireq", st.req.map((r, i) => { const ok = D.reqDone(st, r, value), c = { land: () => st.land.filter(x => x[0] === r.a).length, vibe: () => value }[r.k]?.() ?? r.c; return `<button data-req="${i}" class="${ok ? "ok" : ""}"><img src="${pic(ITEMS[r.who] ? r.who : "m_hamster")}" alt=""><span>${ok ? "보상 받기" : r.t}${r.n && !ok ? ` <b>${num(Math.min(c || 0, r.n))}/${num(r.n)}</b>` : ""}</span><em>${r.r}</em></button>`; }).join("")); }
-function claim(i, b) { const r = st.req[i]; if (!r || !D.reqDone(st, r, value)) { if (r && r.k === "kill") { go("play"); } return; } const p = b.getBoundingClientRect(), c = $("cv").getBoundingClientRect(); st.req.splice(i, 1); st.done++; { const w = st.rw ||= {}, k = r.k === "vibe" ? "vibe" : r.k + (r.a || ""); if (["put", "land", "vibe"].includes(r.k)) w[k] = Math.max(w[k] || 0, r.n || 1); } love(r.who, 15); fill(); earn(r.r, p.left - c.left + 60, p.top - c.top); FX.win(); for (let n = 0; n < 5; n++) setTimeout(() => { const o = W.mons.find(m => m.k === r.who); if (o) { W.emote(o, "heart"); o.sq = 1; } }, n * 130); checkReq(); }
+function claim(i, b) { const r = st.req[i]; if (!r || !D.reqDone(st, r, value)) { if (r && r.k === "kill") { go("play"); } return; } if (frozen()) return frozenSay(); const p = b.getBoundingClientRect(), c = $("cv").getBoundingClientRect(); st.req.splice(i, 1); st.done++; { const w = st.rw ||= {}, k = r.k === "vibe" ? "vibe" : r.k + (r.a || ""); if (["put", "land", "vibe"].includes(r.k)) w[k] = Math.max(w[k] || 0, r.n || 1); } love(r.who, 15); fill(); earn(r.r, p.left - c.left + 60, p.top - c.top); FX.win(); for (let n = 0; n < 5; n++) setTimeout(() => { const o = W.mons.find(m => m.k === r.who); if (o) { W.emote(o, "heart"); o.sq = 1; } }, n * 130); checkReq(); }
 
 /* ---------- 친해지기 ---------- */
 export function love(k, n) { if (!k || !"mwz".includes(k[0])) return; const f = st.fr[k] ||= { x: 0 }, a = D.hearts(f.x); f.x += n; const b = D.hearts(f.x); if (b > a) { const bonus = b * 20; earn(bonus); FX.up(); say(`${nm(k)} 친밀도 ${b}`, b % 3 === 0 ? `앞으로 음표를 더 많이 떨어뜨립니다. 지금 음표 ${bonus}개를 받았습니다.` : `음표 ${bonus}개를 받았습니다.`, k); } save(); }
@@ -149,7 +152,7 @@ function tut(n) { if (guest) return; st.tut = n; const e = $("itut"), t = TUT[n]
 /* ---------- 앙코르 상자: 방금 받은 보너스만 걸고 키운다 ---------- */
 export const RISE = [40, 80, 160, 320, 640, 1500], ODD = [75, 65, 55, 45, 35];
 export function encore(from = 0) {
-  if (!st.enc) return; st.enc--; save(); let n = from, busy = 0; const col = ["#cfd6ea", "#7fd8ff", "#8dff9c", "#c98bff", "#ffd23a", "#ff6fae"]; FX.pet();
+  if (!st.enc) return; if (frozen()) return frozenSay(); st.enc--; save(); let n = from, busy = 0; const col = ["#cfd6ea", "#7fd8ff", "#8dff9c", "#c98bff", "#ffd23a", "#ff6fae"]; FX.pet();
   const draw = c => { $("sheet").innerHTML = `<div class="enc ${c || ""}" style="--c:${col[n]}"><h2 class="t">앙코르 상자</h2><div class="ebox"><i></i><b class="t num">${num(RISE[n])}</b><span>음표</span></div><ol>${RISE.map((v, i) => `<li class="${i < n ? "past" : i === n ? "on" : ""}">${num(v)}</li>`).join("")}</ol>${n < 5 ? `<button class="btn t hot" data-e="go">한 번 더 (${ODD[n]}%)<small>성공하면 ${num(RISE[n + 1])}, 실패하면 20</small></button>` : ""}<button class="btn t blue" data-e="take">${num(RISE[n])}개 받고 끝내기</button><p class="small">노래 한 곡을 끝까지 들으면 나오는 상자입니다. 터져도 모아 둔 음표는 그대로입니다.</p></div>`; $("sheet").hidden = false; };
   draw(); window.onSheet = async b => {
     if (!b || busy) return true; if (b.dataset.e === "take") { window.onSheet = null; $("sheet").hidden = true; earn(RISE[n]); FX.win(); if (n >= 3) W && W.burst(); toast(`음표 ${num(RISE[n])}개를 받았습니다.`); return true; }
@@ -174,7 +177,7 @@ function gift() { const i = altOf(songs()).i, was = st.alt ?? 0; if (i > was) { 
 function setEdit(v) { edit = v; brush = null; undo = []; W.grid(v); W.up = v ? 2.1 : .15; choose(-1); $("ied").hidden = !v; $("iundo").disabled = true; $("icard").hidden = true; if (v) { tab = "deco"; trayDraw(); $("itut").hidden = true; } else { push(); tut(st.tut); } hud(); }
 // 음표는 노래가 실제로 나아간 만큼만 떨어진다. 노래가 멈춘 채 박자만 되풀이되면 주지 않는다
 let bank = 0, seenH = 0;
-function paid() { const h = window.heardAll(); bank = Math.min(bank + h - seenH, BEAT * 3); seenH = h; if (bank < BEAT * .7) return false; bank -= BEAT; return true; }
+function paid() { const h = window.heardAll(); bank = Math.min(bank + h - seenH, BEAT * 3); seenH = h; if (frozen() || bank < BEAT * .7) return false; bank -= BEAT; return true; }
 function mount() {
   if (W) return; W = new World($("cv"), pic); W.goals = goals; W.onBeat = n => { if (!on || guest || !W.playing || !paid()) return; // 친구가 적어도 심심하지 않게, 많아도 넘치지 않게: 박자마다 0.6~1.2개, 절정에는 두 배
     let c = Math.min(1.2, .5 + .08 * W.mons.length) * (W.fever > .5 ? 2 : 1); while (c > 0) { if (Math.random() < c) { const o = W.mons[Math.floor(Math.random() * W.mons.length)]; emit(o, o.id === "me" ? 1 : D.yieldOf(st, o.k)); o.sq = .5; } c--; } }; W.onEnjoy = o => { o.sq = .6; };
