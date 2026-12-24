@@ -69,3 +69,4 @@
 .trial #watch,.trial #parts,.trial #modes,.trial #nav [data-v=rank],.trial #s3{display:none}#trial .btn{width:100%;margin-top:10px}
 .trial nav{grid-template-columns:repeat(4,1fr)}
 .trial .stop #win{display:none}#trial .t:first-child{display:block;font-size:22px;color:#ffe14a}
+#reveal .skip{z-index:3}

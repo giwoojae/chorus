@@ -206,6 +206,7 @@ const MANAGE = {
   }
 };
 const ADMIN = {
+  manage(d, q, now) { const y = d.find(q.id), f = has(MANAGE, q.k) && MANAGE[q.k]; if (!y || boss_(y) || !f) no_("학생과 할 일을 확인하십시오."); f(d, y, q, now, String(q.why || "").trim().slice(0, 30)); d.touch(y); return { ok: 1, isle: { hold: isle_(y).hold || 0, ban: isle_(y).ban || 0 } }; },
   // 오류로 오른 훈련만 낮춘다. 섬과 음표는 그대로 두고, 바꾸기 전 줄은 보관한다(되돌리기 가능)
   train(d, q, now) {
     const y = d.find(q.id), m = Math.floor(+q.max); if (!y || boss_(y) || !(m >= 0 && m <= 30)) no_("학생과 단계를 확인하십시오."); const v = isle_(y), g = v.g; if (!g || !g.tr) no_("훈련 기록이 없습니다.");

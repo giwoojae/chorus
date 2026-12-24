@@ -33,7 +33,7 @@ const small = () => { if (!/Android/.test(navigator.userAgent)) return false; co
 const MIN_AWAY = 2, BLUR_WAIT = 3000;   // 2초보다 짧은 이탈은 세지 않음, 화면 분할은 3초 뒤 이탈
 const fresh = () => ({ id: newId(), day: dayOf(Date.now()), name: "", first: 0, listen: 0, loops: 0, leaves: [], cuts: [], awayFrom: 0, why: "" });
 let S = store.get("me"); if (!S || S.day !== dayOf(Date.now()) || !S.id) S = { ...fresh(), name: S ? S.name : "" }; S.cuts ||= [];
-let mine = false; const stop = () => { if (!a.paused) { mine = true; a.pause(); } };   // 우리가 멈춘 것과 저절로 멈춘 것을 구별한다
+let mine = false, halt = 0; const stop = () => { halt++; if (!a.paused) { mine = true; a.pause(); } };   // 우리가 멈춘 것과 저절로 멈춘 것을 구별한다
 let st = "ready", started = false, net = null, sealKey, ePub, blurTimer = 0, lock = null, seq = 0;
 const save = () => store.set("me", S);
 function swap(nm) {
@@ -65,6 +65,7 @@ function comeBack() {
   $("back").hidden = false;
   const from = S.awayFrom, sec = Math.round((Date.now() - from) / 1000), why = S.why; S.awayFrom = 0; S.why = ""; st = "pause";
   if (sec >= MIN_AWAY) {
+    stale = true;
     S.leaves.push([from, sec, why]);
     $("ot").textContent = `${S.leaves.length}번째 이탈이 기록되었습니다`;
     $("od").textContent = `${span(sec)} 동안 연습 화면을 벗어났습니다. 선생님 화면에도 표시됩니다.`;
@@ -80,7 +81,7 @@ let sizeT; const checkSize = () => {
 addEventListener("resize", () => { clearTimeout(sizeT); sizeT = setTimeout(checkSize, 700); });
 // 다른 영상(PIP 포함)이나 소리가 나면 휴대전화가 노래를 멈춘다. 학생이 누르지 않았는데 멈춘 것을 따로 적는다
 function cut() { if (quiet()) return; S.cuts.push(Date.now()); save(); send(); toast("다른 영상이나 소리, 전화, 이어폰 때문에 노래가 멈췄습니다. 선생님 화면에 기록됩니다."); }
-document.addEventListener("visibilitychange", () => { document.hidden ? leave("hide") : comeBack(); if (document.hidden && me) GAME.Isle.push(); });
+document.addEventListener("visibilitychange", () => { document.hidden ? leave("hide") : (comeBack(), checkVer()); if (document.hidden && me) GAME.Isle.push(); });
 addEventListener("pagehide", () => leave("hide"));
 addEventListener("pageshow", () => { if (started && !document.hidden) comeBack(); });
 addEventListener("blur", () => { clearTimeout(blurTimer); blurTimer = setTimeout(() => { if (!document.hidden && !document.hasFocus()) leave("blur"); }, BLUR_WAIT); });
@@ -110,7 +111,7 @@ async function unlock(name, onPct) {
 let job = null, blob = null, fixing = false;
 // 불러오는 중에 다시 부르면 처음부터 받지 않고 같은 것을 기다린다
 function load() { const f = fileOf(cur); if (f === ready) return Promise.resolve(true); if (job && job.f === f) return job.p; const j = job = { f }; j.p = load_(f).finally(() => { if (job === j) job = null; backUI(); }); backUI(); return j.p; }
-const backUI = () => { $("back").disabled = !!job; $("back").textContent = job ? "노래 불러오는 중" : "이어 듣기"; };
+const backUI = () => { $("back").disabled = !!(job || waking); $("back").textContent = job ? "노래 불러오는 중" : waking ? "켜는 중" : fails > 1 ? "새로 고치기" : "이어 듣기"; };
 async function load_(f) {
   const my = ++loading; stop(); ready = ""; lastT = heard = far = 0; $("play").disabled = true; $("play").textContent = "불러오는 중";
   try {
@@ -121,24 +122,42 @@ async function load_(f) {
   } catch { if (my === loading) { $("play").textContent = "다시 불러오기"; $("play").disabled = false; toast("음원을 불러오지 못했습니다. 인터넷 연결을 확인하십시오."); } return false; }
 }
 async function keepOn() { try { if (navigator.wakeLock && (!lock || lock.released)) lock = await navigator.wakeLock.request("screen"); } catch {} }
-// 나갔다 온 사이 휴대전화가 노래를 버렸으면 갖고 있던 것으로 다시 붙이고 듣던 자리로 간다
-async function renew() {
-  const t = lastT, h = heard; fixing = true;
-  try { const old = a.src; a.src = URL.createObjectURL(blob); if (old.startsWith("blob:")) URL.revokeObjectURL(old);
-    await new Promise((ok, no) => { a.addEventListener("loadedmetadata", ok, { once: true }); a.addEventListener("error", no, { once: true }); setTimeout(no, 5000); a.load(); });
-    a.currentTime = t; } finally { lastT = t; heard = h; fixing = false; }
+// 휴대전화는 재생 요청을 취소하거나, 답하지 않거나, 됐다고 하고 켜지 않을 때가 있다. 답을 믿지 않고 노래가 실제로 나아가는지 본다
+let stale = false, waking = null, fails = 0;   // stale: 나갔다 왔거나 저절로 멈춰서 노래를 새로 붙여야 하는 때
+async function kick(anew) {
+  const my = halt, t = lastT, h = heard, end = performance.now() + (anew ? 7000 : 3500); let err = null, base = -1;
+  if (anew) { fixing = true; const old = a.src; a.addEventListener("loadedmetadata", () => { if (t > 0) a.currentTime = t; }, { once: true }); a.src = URL.createObjectURL(blob); if (old.startsWith("blob:")) URL.revokeObjectURL(old); }
+  try {
+    a.play().catch(e => { err = e || Error("play"); });
+    for (;;) {
+      await new Promise(r => setTimeout(r, 80)); if (halt !== my) throw Object.assign(Error("stop"), { name: "Cancel" });
+      if (err) throw err; if (a.error) throw Error("media" + a.error.code);
+      const c = a.currentTime; if (!a.paused) { if (base < 0 || c < base || c - base > 2) base = c; else if (c - base > .12) break; }
+      if (performance.now() > end) throw Error((a.paused ? "paused" : "still") + a.readyState);
+    }
+    if (anew && Math.abs(a.currentTime - t) > 3) a.currentTime = t;
+  } finally { if (anew) { lastT = far = t; heard = h; fixing = false; } }
 }
-const start = () => new Promise((ok, no) => { a.play().then(ok, no); setTimeout(() => no(Error("slow")), 4000); });
-async function play() {
-  if (small()) return toast("작은 창이나 화면 분할에서는 들을 수 없습니다. 화면 전체로 켜십시오.");
+function play() {
+  if (small()) return toast("작은 창이나 화면 분할에서는 들을 수 없습니다. 화면 전체로 켜십시오."); if (waking) return waking;
+  if (fails > 1) { keepPos(); S.awayFrom = 0; started = false; save(); return location.reload(); }   // 두 번 안 되면 화면을 새로 고친다. 듣던 자리는 남는다
+  waking = play_().finally(() => { waking = null; backUI(); tickUI(); }); backUI(); tickUI(); return waking;
+}
+async function play_() {
   if (!ready && !await load()) return;
   if (!started) { started = true; S.first = S.first || Date.now(); if (!net && !quiet()) net = connectAll(() => send(), tickUI); }
-  try { await start().catch(e => { if (e.name === "NotAllowedError" || e.name === "AbortError") throw e; return renew().then(start); }); keepOn(); }
-  catch (e) { if (e && e.name === "AbortError") return; st = "pause"; tickUI(); send(); if (!document.hidden) toast(e && e.name === "NotAllowedError" ? "이어 듣기를 한 번 더 누르십시오." : "노래를 다시 켜지 못했습니다. 화면을 새로 고치십시오."); }
+  try { await kick(stale || !!a.error).catch(e => { if (e.name === "NotAllowedError" || e.name === "Cancel") throw e; return kick(true); }); stale = false; fails = 0; $("over").hidden = true; keepOn(); }
+  catch (e) {
+    if (e.name === "Cancel") return; stale = true; if (!a.paused) stop(); st = "pause"; send(); if (document.hidden) return; const no = e.name === "NotAllowedError"; if (!no) fails++;
+    const m = no ? "이어 듣기를 한 번 더 누르십시오." : fails > 1 ? "노래가 켜지지 않습니다. 한 번 더 누르면 화면을 새로 고칩니다. 듣던 자리는 그대로입니다." : `노래가 켜지지 않았습니다. 한 번 더 누르십시오. (${e.name === "Error" ? e.message : e.name})`;
+    if ($("over").hidden) toast(m); else $("od").textContent = m;
+  }
 }
+a.addEventListener("error", () => { stale = true; });
+window.isWaking = () => !!waking;
 a.addEventListener("playing", () => { if (S.awayFrom || document.hidden && !quiet()) return stop(); st = "play"; GAME.Stage.resume(); tickUI(); send(); });
 a.addEventListener("pause", () => {
-  const own = mine; mine = false; if (st !== "play") return; st = "pause"; keepPos(); tickUI(); send();
+  const own = mine; mine = false; if (!own) stale = true; if (st !== "play" || fixing) return; st = "pause"; keepPos(); tickUI(); send();
   if (!own) setTimeout(() => { if (started && a.paused && !document.hidden && !S.awayFrom) cut(); }, 1500);   // 화면을 끄거나 옮긴 것이면 이탈로만 센다
 });
 // 위치 옮기기는 막고, 실제로 들은 만큼만 센다
@@ -186,7 +205,7 @@ const mineRow = () => all.find(x => x.id === me.id) || { up: 0, main: 0, down: 0
 function tickUI() {
   if (!me) return;
   document.body.classList.toggle("playing", st === "play");
-  if (!$("play").disabled) $("play").textContent = st === "play" ? "잠시 멈추기" : lastT > 3 ? "이어 듣기" : "듣기 시작";
+  if (!$("play").disabled) $("play").textContent = waking ? "켜는 중" : st === "play" ? "잠시 멈추기" : lastT > 3 ? "이어 듣기" : "듣기 시작";
   $("net").textContent = GUEST ? `체험판입니다. 기록은 이 기기에만 남고 ${Math.max(1, Math.ceil(trialLeft() / 36e5))}시간 뒤에 지워집니다.` : boss() ? "선생님 계정입니다. 횟수와 순위에 넣지 않습니다." : !started ? "" : net && net.on ? "선생님 화면에 연결되어 있습니다." : "선생님 화면에 연결하는 중입니다. 노래는 그대로 들을 수 있습니다.";
   $("s3").textContent = S.leaves.length ? `오늘 이탈 ${S.leaves.length}번` : "";
   const m = mineRow(), n = now();
@@ -267,12 +286,13 @@ async function drawBox(use, n) {
   if (!$("reveal").hidden) return;
   // 응답을 못 받은 뽑기가 있으면 같은 번호로 다시 물어 결과를 잃지 않게 한다
   const R = $("reveal"), old = store.get("draw"), q = old && old.id === me.id ? old : { id: me.id, u: newId(), use, n }; store.set("draw", q);
-  R.style.setProperty("--c", "#8a78ff"); R.onclick = null; R.innerHTML = `<div class="box"></div>`; R.hidden = false;
-  const [r] = await Promise.all([call({ a: "draw", use: q.use, n: q.n, u: q.u }), wait(1100)]);
+  R.style.setProperty("--c", "#8a78ff"); R.onclick = null; let fast = false, cutW = null; const hold = ms => fast ? 0 : new Promise(r => { cutW = r; setTimeout(r, ms); });
+  R.innerHTML = `<div class="box"></div><button class="quiet skip">건너뛰기</button>`; R.querySelector(".skip").onclick = e => { e.stopPropagation(); fast = true; e.currentTarget.disabled = true; if (cutW) cutW(); }; R.hidden = false;
+  const [r] = await Promise.all([call({ a: "draw", use: q.use, n: q.n, u: q.u }), hold(1100)]);
   if (!r.ok) { if (!r.net && !r.busy) store.set("draw", null); R.hidden = true; return toast(r.say); }
   store.set("draw", null); const got = r.got, fresh = {}; const best = Math.max(...got.map(x => ITEMS[x[0]][2]));
   const FX = GAME.FX, bx = R.querySelector(".box"); R.insertAdjacentHTML("beforeend", `<b class="t rise"></b>`); const rl = R.querySelector(".rise");
-  for (let g = 0; g <= best; g++) { R.style.setProperty("--c", GC(g)); rl.textContent = GRADES[g]; rl.classList.remove("on"); void rl.offsetWidth; rl.classList.add("on"); FX.rise(g); if (navigator.vibrate) navigator.vibrate(18 + g * 22); bx.style.animationDuration = [.5, .34, .22, .13][g] + "s"; await wait(g === best ? 620 : g === 2 ? 1500 : 620 + g * 260); if (g < best || g < 3 && Math.random() < .35) { bx.classList.add("hold"); await wait(420 + g * 260); bx.classList.remove("hold"); } }
+  for (let g = 0; g <= best && !fast; g++) { R.style.setProperty("--c", GC(g)); rl.textContent = GRADES[g]; rl.classList.remove("on"); void rl.offsetWidth; rl.classList.add("on"); FX.rise(g); if (navigator.vibrate) navigator.vibrate(18 + g * 22); bx.style.animationDuration = [.5, .34, .22, .13][g] + "s"; await hold(g === best ? 620 : g === 2 ? 1500 : 620 + g * 260); if (g < best || g < 3 && Math.random() < .35) { bx.classList.add("hold"); await hold(420 + g * 260); bx.classList.remove("hold"); } }
   let i = 0;
   const close = () => { R.hidden = true; paint(); news(); };
   const sum = () => { R.onclick = null; R.innerHTML = `<div class="sum">${got.map(([k, d]) => itemCard(k, d ? "+" + d : "새것")).join("")}<button class="btn t">확인</button></div>`; R.querySelector(".btn").onclick = close; };
@@ -282,7 +302,7 @@ async function drawBox(use, n) {
     R.innerHTML = `<div class="ray"></div><div class="got g${gr}"><span class="tag">${GRADES[gr]}</span><img src="${pic(k)}" alt=""><b class="t">${nm}</b><p>${d ? `이미 있어 조각 ${d}개를 받았습니다${kd === "deco" || kd === "house" ? ". 섬에 하나 더 놓을 수 있습니다" : ""}` : `${KINDS[kd]} 도감에 새로 들어왔습니다${"mwz".includes(k[0]) ? ". 출격 공격력 +1%" : ""}`}</p><p class="small">${got.length > 1 ? `${i} / ${got.length}, ` : ""}화면을 누르면 넘어갑니다</p></div><div class="fl"></div>${got.length > 1 ? `<button class="quiet skip">건너뛰기</button>` : ""}`;
     const s = R.querySelector(".skip"); if (s) s.onclick = e => { e.stopPropagation(); sum(); };
   };
-  next(); R.onclick = next;
+  if (fast && got.length > 1) return sum(); next(); R.onclick = next;
 }
 
 /* ---------- 누르기 ---------- */
@@ -330,20 +350,28 @@ function manage(id) {
 }
 $("rlist").onclick = async e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.who === me.id) return go("isle"); if (boss()) return manage(b.dataset.who); const r = await busy(b, { a: "visit", who: b.dataset.who }); if (r) { go("isle"); GAME.Isle.show(r); } };
 $("play").onclick = () => st === "play" && !a.paused ? stop() : play(); $("spause").onclick = stop;
-$("back").onclick = () => { $("over").hidden = true; play(); };
+$("back").onclick = () => play();
 $("end").onclick = () => { if (!started) return toast("아직 듣기를 시작하지 않았습니다."); st = "done"; keepPos(); stop(); save(); send(); started = false; try { lock && lock.release(); } catch {} tickUI(); toast(`연습을 마쳤습니다. 오늘 들은 시간 ${span(S.listen)}`); };
 
+// 열어 둔 화면이 옛 판에 머물지 않게, 새 판이 나오면 노래를 듣지 않을 때 스스로 새로 고친다
+const VER = +(document.currentScript.src.match(/v=(\d+)/) || [])[1]; let newer = 0;
+async function checkVer() { try { const v = +(await (await fetch("index.html?t=" + Date.now(), { cache: "no-store" })).text()).match(/app\.js\?v=(\d+)/)[1]; if (v > VER && sessionStorage.getItem("upd") !== String(v)) newer = v; } catch {} }
+function update() {
+  if (!newer || st === "play" || waking || job || document.hidden || document.body.classList.contains("hunt") || $("v-isle").classList.contains("edit") || !["sheet", "over", "reveal"].every(k => $(k).hidden)) return;
+  sessionStorage.setItem("upd", newer); if (ready) keepPos(); save(); GAME.Isle.push(); const u = new URL(location.href); u.searchParams.set("v", newer); newer = 0; started = false; setTimeout(() => location.replace(u), 600);
+}
 let tick = performance.now(), beat = 0, was = -1, still = 0;
 // 재생 중이라고 나오는데 노래가 5초 동안 나아가지 않으면 다시 붙인다. 그래도 안 되면 멈춘 것으로 바꾼다
 function unstick() {
-  if (st !== "play" || a.paused || fixing || document.hidden || real !== was) { was = real; still = 0; return; }
-  if (++still === 5) renew().then(start).catch(() => {}); if (still >= 14) { still = 0; stop(); toast("노래가 나오지 않아 멈췄습니다. 이어 듣기를 누르십시오."); }
+  if (fixing) return;
+  if (st !== "play" || a.paused || document.hidden || real !== was) { was = real; still = 0; return; }
+  if (++still === 5) kick(true).catch(() => {}); if (still >= 14) { still = 0; stop(); toast("노래가 나오지 않아 멈췄습니다. 이어 듣기를 누르십시오."); }
 }
 setInterval(() => {
   const n = performance.now(), dt = Math.min(2, (n - tick) / 1000); tick = n; if (!me) return;
   if (S.day !== dayOf(Date.now())) S = { ...fresh(), name: S.name, first: started ? Date.now() : 0 };
   unstick(); if (st === "play" && !a.paused) { if (!still) S.listen += dt; } else if (st === "play") { st = "pause"; keepPos(); send(); }   // 멈춤 신호 없이 꺼진 경우
-  tickUI(); notePop(); beat++; if (started && beat % 8 === 0) { save(); send(); keepPos(); }
+  tickUI(); notePop(); update(); beat++; if (beat % 300 === 20) checkVer(); if (started && beat % 8 === 0) { save(); send(); keepPos(); }
   if (beat % 20 === 0) flush(); if (beat % 90 === 0 && !document.hidden) call({ a: "state" });
 }, 1000);
 
