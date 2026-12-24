@@ -206,6 +206,13 @@ const MANAGE = {
   }
 };
 const ADMIN = {
+  // 오류로 오른 훈련만 낮춘다. 섬과 음표는 그대로 두고, 바꾸기 전 줄은 보관한다(되돌리기 가능)
+  train(d, q, now) {
+    const y = d.find(q.id), m = Math.floor(+q.max); if (!y || boss_(y) || !(m >= 0 && m <= 30)) no_("학생과 단계를 확인하십시오."); const v = isle_(y), g = v.g; if (!g || !g.tr) no_("훈련 기록이 없습니다.");
+    const was = Object.assign({}, g.tr); if (Object.values(was).every(l => l <= m)) return { ok: 1, was, tr: g.tr, same: 1 };
+    vault_(d, y, "isle", now); Object.keys(g.tr).forEach(k => { g.tr[k] = Math.min(+g.tr[k] || 0, m); }); v.rs = g.rs = now; y.r[9] = JSON.stringify(v); note_(d, y, String(q.why || "").slice(0, 120) || `훈련을 ${m}단계로 정정`, now); d.touch(y);
+    return { ok: 1, was, tr: g.tr, notes: g.notes, s: g.s, put: (g.put || []).length };
+  },
   notice(d, q, now) { notice_(q, now); return { ok: 1, notice: notices_() }; },
   view(d, q, now) { const v = view_(d, null, now); v.all.forEach(a => { a.point = +d.find(a.id).r[7] || 0; }); v.sheet = d.ss.getUrl(); return v; },
   resetpin(d, q, now) { const x = d.find(q.id); if (!x) no_("명단에 없는 학생입니다."); x.r[2] = ""; x.r[13] = ""; d.touch(x); return ADMIN.view(d, q, now); },
