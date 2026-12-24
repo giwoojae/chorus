@@ -96,3 +96,5 @@
 @media(max-height:700px){#dnote{display:none}}
 #reveal canvas.back{z-index:0}#reveal .bigr .got{z-index:1}
 #ev{margin:0 0 6px;padding:7px 10px;border-radius:10px;background:#c4213f;color:#fff;font-size:13px;font-weight:900;line-height:1.35;text-align:center;word-break:keep-all}
+/* 도는 빛줄기는 장식이다. 단추 누름을 가로채지 않게 한다 */
+.ray,#chest{pointer-events:none}
