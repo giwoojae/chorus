@@ -216,7 +216,7 @@ function rankInfo(clock) {
 function paintRank() {
   for (const b of $("rseg").children) b.classList.toggle("on", b.dataset.r === rseg);
   const f = rseg === "win" ? x => x.win : tot, r = ranked(all, f), pay = rseg === "win" ? RULE.win : RULE.daily, rest = all.filter(x => !f(x)).sort((x, y) => tot(y) - tot(x));
-  html("rlist", [...r, ...rest.map(x => ({ x, n: 0, r: 0 }))].map(o => `<li><button data-who="${esc(o.x.id)}" class="${o.x.id === me.id ? "me" : ""}"><span class="r t">${o.r || "-"}</span><img src="${pic(ITEMS[o.x.skin] ? o.x.skin : "s_a")}" alt="" loading="lazy"><span>${esc(o.x.name)}<em>${rseg === "win" ? `누적 ${tot(o.x)}곡, 섬 레벨 ${o.x.lv || 1}${o.x.hs ? `, 출격 ${o.x.hs}단계` : ""}` : `위 ${o.x.up}, 주음 ${o.x.main}, 아래 ${o.x.down}`}</em></span><span class="c t num">${o.n}<em>${o.r && pay[o.r - 1] ? pay[o.r - 1] + "포인트" : ""}</em></span></button></li>`).join(""));
+  html("rlist", [...r, ...rest.map(x => ({ x, n: 0, r: 0 }))].map(o => `<li><button data-who="${esc(o.x.id)}" class="${o.x.id === me.id ? "me" : ""}"><span class="r t">${o.r || "-"}</span><img src="${pic(ITEMS[o.x.skin] ? o.x.skin : "s_a")}" alt="" loading="lazy"><span>${esc(o.x.name)}<em>${boss() ? `${fmt(o.x.point || 0)}포인트${(o.x.ban || 0) > now() ? ", 출격 정지 중" : ""}, ` : ""}${rseg === "win" ? `누적 ${tot(o.x)}곡, 섬 레벨 ${o.x.lv || 1}${o.x.hs ? `, 출격 ${o.x.hs}단계` : ""}` : `위 ${o.x.up}, 주음 ${o.x.main}, 아래 ${o.x.down}`}</em></span><span class="c t num">${o.n}<em>${o.r && pay[o.r - 1] ? pay[o.r - 1] + "포인트" : ""}</em></span></button></li>`).join(""));
 }
 const cost = n => n === 10 ? GACHA.cost10 : GACHA.cost;
 function paintDraw() {
@@ -252,7 +252,7 @@ let newsAt = store.get("news") || 0;
 function news() {
   const v = me.news.filter(n => n.t > newsAt); if (!v.length || !$("sheet").hidden || !$("reveal").hidden || !$("over").hidden || !["play", "rank", "isle"].includes(view)) return;
   newsAt = Math.max(...v.map(n => n.t)); store.set("news", newsAt);
-  sheet(`<h2 class="t">포인트 도착</h2><ul class="news">${v.map(n => `<li><span>${esc(n.w)}</span><b>${n.p > 0 ? "+" : ""}${n.p}</b></li>`).join("")}</ul><button class="btn t" data-x>확인</button>`);
+  sheet(`<h2 class="t">${v.every(n => n.p > 0) ? "포인트 도착" : "알림"}</h2><ul class="news">${v.map(n => `<li><span>${esc(n.w)}</span>${n.p ? `<b>${n.p > 0 ? "+" : ""}${n.p}</b>` : ""}</li>`).join("")}</ul><button class="btn t" data-x>확인</button>`);
 }
 
 /* ---------- 뽑기 연출 ---------- */
@@ -287,7 +287,23 @@ $("rseg").onclick = e => { const b = e.target.closest("button"); if (b) { rseg =
 $("bseg").onclick = e => { const b = e.target.closest("button"); if (b) { bseg = b.dataset.b; paintBook(); } };
 $("blist").onclick = e => { const b = e.target.closest("button"); if (b) detail(b.dataset.k); };
 $("dbtn").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) drawBox(b.dataset.use, +b.dataset.n); };
-$("rlist").onclick = async e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.who === me.id) return go("isle"); const r = await busy(b, { a: "visit", who: b.dataset.who }); if (r) { go("isle"); GAME.Isle.show(r); } };
+// 선생님 계정: 학생을 누르면 벌점과 초기화
+function manage(id) {
+  const x = all.find(o => o.id === id); if (!x) return; const ban = (x.ban || 0) > now(), b = (k, n, t, c = "") => `<button data-g="${k}" data-n="${n}" class="${c}">${t}</button>`;
+  sheet(`<h2 class="t">${esc(x.name)}</h2><p>누적 ${tot(x)}곡, ${fmt(x.point || 0)}포인트${ban ? ", 출격 정지 중" : ""}</p>
+<div class="mg"><input id="mwhy" maxlength="30" placeholder="사유 (학생에게 보임)" aria-label="사유"><b>포인트</b><div>${b("point", -50, "50 빼기")}${b("point", -100, "100 빼기")}${b("point", -300, "300 빼기")}${b("point", 100, "100 주기")}</div>
+<b>곡 수</b><div>${b("song", 1, "1곡 빼기")}${b("song", 5, "5곡 빼기")}${b("song", 10, "10곡 빼기")}</div>
+<b>출격</b><div>${ban ? b("ban", "off", "정지 풀기") : b("ban", "today", "오늘 정지") + b("ban", "end", "끝까지 정지")}</div>
+<b>초기화</b><div>${b("pin", "", "비밀번호", "r")}${b("isle", "", "섬과 출격", "r")}${b("all", "", "전부", "r")}${b("undo", "", "되돌리기")}</div></div>
+<div class="two"><button class="btn t blue" data-g="visit">섬 구경</button><button class="btn t blue" data-x>닫기</button></div>`);
+  window.onSheet = async b => {
+    if (!b || !b.dataset.g) return false; const { g, n } = b.dataset;
+    if (g === "visit") { const r = await busy(b, { a: "visit", who: id }); if (r) { shut(); go("isle"); GAME.Isle.show(r); } return true; }
+    if (!b.dataset.ok) { for (const o of $("sheet").querySelectorAll("[data-ok]")) { delete o.dataset.ok; o.textContent = o.dataset.t; } b.dataset.t = b.textContent; b.dataset.ok = 1; b.textContent = "한 번 더 누르기"; return true; }
+    const r = await busy(b, { a: "manage", who: id, k: g, n: g === "ban" ? n : +n, why: $("mwhy").value, u: newId() }); if (r) { toast("반영했습니다."); manage(id); } else if (b.isConnected) { delete b.dataset.ok; b.textContent = b.dataset.t; } return true;
+  };
+}
+$("rlist").onclick = async e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.who === me.id) return go("isle"); if (boss()) return manage(b.dataset.who); const r = await busy(b, { a: "visit", who: b.dataset.who }); if (r) { go("isle"); GAME.Isle.show(r); } };
 $("play").onclick = () => st === "play" && !a.paused ? stop() : play(); $("spause").onclick = stop;
 $("back").onclick = () => { $("over").hidden = true; play(); };
 $("end").onclick = () => { if (!started) return toast("아직 듣기를 시작하지 않았습니다."); st = "done"; keepPos(); stop(); save(); send(); started = false; try { lock && lock.release(); } catch {} tickUI(); toast(`연습을 마쳤습니다. 오늘 들은 시간 ${span(S.listen)}`); };

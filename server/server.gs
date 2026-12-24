@@ -68,6 +68,7 @@ function view_(d, me, now) {
   const k = winKey(now);
   const all = d.kids.map(x => ({ id: x.r[0], name: x.r[1], up: +x.r[3] || 0, main: +x.r[4] || 0, down: +x.r[5] || 0, win: wins_(x)[k] || 0, skin: isle_(x).skin, lv: (isle_(x).g || {}).lv || 1, hs: (isle_(x).g || {}).hs || 0, kinds: Object.keys(bag_(x).own).length, on: !!x.r[2] }));
   const o = { ok: 1, now, all };
+  if (me && boss_(me)) all.forEach(a => { const y = d.find(a.id); a.point = +y.r[7] || 0; a.ban = isle_(y).ban || 0; });
   if (me) o.me = { id: me.r[0], name: me.r[1], point: +me.r[7] || 0, g: bag_(me), box: boxes_(me), day: dayCount(wins_(me), k.slice(0, 10)), isle: isle_(me), news: J_(me.r[14], []) };
   return o;
 }
@@ -75,7 +76,7 @@ const bag_ = x => boss_(x) ? Object.assign(G0(), { own: Object.fromEntries([0, 1
 // 처음부터 가진 장식과 친구
 const own0_ = g => { FIRST.forEach(k => { if (!g.own[k]) g.own[k] = 1; }); return g; };
 const boxes_ = x => { if (boss_(x)) return 10; const g = bag_(x); return Math.max(0, boxesEarned(total_(x), g.own, wins_(x)) - g.opened); };
-const isle_ = x => { const v = J_(x.r[9], {}); return { skin: v.skin || "s_a", bg: v.bg || "b_base", g: v.g || null }; };
+const isle_ = x => { const v = J_(x.r[9], {}); const o = { skin: v.skin || "s_a", bg: v.bg || "b_base", g: v.g || null }; if (v.rs) o.rs = v.rs; if (v.ban) o.ban = v.ban; return o; };   // rs: 섬을 초기화한 때, ban: 출격을 막은 끝 시각
 const token_ = x => sha_(P_().getProperty("KEY") + x.r[0] + x.r[2]);
 const pin_ = (x, pin) => sha_(P_().getProperty("KEY") + "pin" + x.r[0] + pin).slice(0, 24);
 
@@ -144,6 +145,7 @@ const DO = {
   // 섬 놀이 저장. 음표와 레벨은 섬 안에서만 쓰이고 포인트와 순위에는 영향이 없다. 가진 것만 남긴다
   save(d, q, now, x) {
     const g = q.g, own = bag_(x).own, n = v => Math.max(0, Math.min(19, Math.floor(+v) || 0)), old = isle_(x); if (!g || typeof g !== "object" || g.v !== 2) no_("잘못된 요청입니다.");
+    if ((+old.rs || 0) !== (+g.rs || 0)) return { ok: 1, now, old: 1 };   // 초기화 전의 섬이 다시 올라오지 못하게
     if (old.g && +old.g.t > +g.t) return { ok: 1, now, old: 1 };
     const c = v => Math.max(0, Math.min(1e9, Math.floor(+v) || 0));
     g.put = (Array.isArray(g.put) ? g.put : []).filter(p => Array.isArray(p) && itemOf(p[0]) && own[p[0]] && ["house", "deco"].includes(ITEMS[p[0]][0])).slice(0, 200).map(p => [p[0], n(p[1]), n(p[2]), p[3] ? 1 : 0]);
@@ -152,7 +154,46 @@ const DO = {
     ["lv", "s", "notes", "all", "done", "tut", "alt", "enc", "hs", "seen"].forEach(k => { if (k in g) g[k] = c(g[k]); }); old.g = g; const s = JSON.stringify(old); if (s.length > 30000) no_("섬이 너무 커서 저장하지 못했습니다.");
     x.r[9] = s; d.touch(x); return { ok: 1, now };
   },
+  // 선생님 계정만: 벌점과 초기화. 같은 u로 다시 오면 한 번만 한다
+  manage(d, q, now, x) {
+    if (!boss_(x)) no_("선생님 계정만 할 수 있습니다.");
+    const y = d.find(q.who), u = String(q.u || "").slice(0, 24), seen = J_(x.r[12], []); if (!y || boss_(y) || !u) no_("명단에 없는 학생입니다.");
+    if (seen.includes(u)) return view_(d, x, now);
+    const f = has(MANAGE, q.k) && MANAGE[q.k]; if (!f) no_("잘못된 요청입니다.");
+    f(d, y, q, now, String(q.why || "").trim().slice(0, 30)); x.r[12] = JSON.stringify(seen.concat(u).slice(-40)); d.touch(y); d.touch(x); return view_(d, x, now);
+  },
   visit(d, q, now, x) { const y = d.find(q.who); if (!y || boss_(y) && y !== x) no_("명단에 없는 학생입니다."); const v = isle_(y), g = v.g; return { ok: 1, name: y.r[1], isle: { skin: v.skin, bg: v.bg, g: g && { v: 2, t: g.t, s: g.s, land: g.land, put: g.put, live: g.live, lv: g.lv } } }; }
+};
+const note_ = (d, y, t, now) => { y.r[14] = JSON.stringify(J_(y.r[14], []).concat({ t: now, w: t, p: 0 }).slice(-8)); d.log["포인트 내역"].push([stamp_(now), y.r[0], y.r[1], t, 0, +y.r[7] || 0]); };
+const sum_ = (a, b) => { const o = Object.assign({}, a); Object.keys(b).forEach(k => { o[k] = (o[k] || 0) + b[k]; }); return o; };
+const VAULT = "초기화 보관";
+function vault_(d, y, k, now) {   // 지우기 전 줄을 그대로 남긴다
+  const t = d.ss.getSheetByName(VAULT) || d.ss.insertSheet(VAULT); if (!t.getLastRow()) t.getRange(1, 1, 1, HEAD.length + 2).setValues([["시각", "종류"].concat(HEAD)]);
+  t.getRange(t.getLastRow() + 1, 1, 1, HEAD.length + 2).setNumberFormat("@").setValues([[stamp_(now), k].concat(y.r)]);
+}
+const MANAGE = {
+  point(d, y, q, now, why) { const p = Math.round(+q.n); if (!p || Math.abs(p) > 5000) no_("포인트를 확인하십시오."); const v = Math.max(p, -(+y.r[7] || 0)); if (!v) no_("뺄 포인트가 없습니다."); pay_(d, y, v, (p < 0 ? "벌점" : "선생님이 준 포인트") + (why ? ": " + why : ""), now, true); },
+  // 곡 수는 가장 많은 파트와 가장 최근 구간부터 뺀다
+  song(d, y, q, now, why) {
+    const n = Math.min(Math.floor(+q.n) || 0, total_(y)), w = wins_(y); if (n < 1) no_("뺄 곡이 없습니다.");
+    for (let i = 0; i < n; i++) { const c = [3, 4, 5].sort((a, b) => (+y.r[b] || 0) - (+y.r[a] || 0))[0], k = Object.keys(w).filter(j => w[j] > 0).sort().pop(); y.r[c] = String(+y.r[c] - 1); if (k) w[k]--; }
+    y.r[10] = JSON.stringify(w); note_(d, y, `벌점으로 ${n}곡을 뺌` + (why ? ": " + why : ""), now);
+  },
+  ban(d, y, q, now, why) { const v = isle_(y), t = q.n === "today" ? Math.floor((now + KST) / DAY) * DAY + DAY - KST : q.n === "end" ? RULE.end : 0; if (t) v.ban = t; else delete v.ban; y.r[9] = JSON.stringify(v); note_(d, y, (!t ? "출격 정지가 풀림" : q.n === "end" ? "연습 기간 끝까지 출격 정지" : "오늘 하루 출격 정지") + (why ? ": " + why : ""), now); },
+  pin(d, y, q, now) { y.r[2] = ""; y.r[13] = ""; d.log["포인트 내역"].push([stamp_(now), y.r[0], y.r[1], "비밀번호 초기화", 0, +y.r[7] || 0]); },
+  isle(d, y, q, now) { vault_(d, y, "isle", now); const v = isle_(y); v.g = null; v.rs = now; y.r[9] = JSON.stringify(v); note_(d, y, "섬과 출격 기록이 초기화됨", now); },
+  // 이름과 비밀번호, 이미 센 곡의 번호는 남긴다
+  all(d, y, q, now) { vault_(d, y, "all", now); const b = isle_(y).ban; [3, 4, 5, 7].forEach(i => { y.r[i] = "0"; }); y.r[8] = y.r[10] = y.r[14] = ""; y.r[9] = JSON.stringify(b ? { rs: now, ban: b } : { rs: now }); note_(d, y, "모든 기록이 초기화됨", now); },
+  // 마지막 초기화를 되돌린다. 초기화한 뒤에 새로 얻은 것은 더한다
+  undo(d, y, q, now) {
+    const t = d.ss.getSheetByName(VAULT), v = t ? t.getDataRange().getValues().map(r => r.map(String)) : []; let i = v.length - 1; while (i > 0 && !(v[i][2] === y.r[0] && (v[i][1] === "isle" || v[i][1] === "all"))) i--;
+    if (i < 1) no_("되돌릴 초기화가 없습니다."); const o = v[i].slice(2), s = J_(o[9], {}), b = isle_(y).ban; s.rs = now; if (b) s.ban = b; else delete s.ban;
+    if (v[i][1] === "all") {
+      [3, 4, 5, 7].forEach(c => { y.r[c] = String((+o[c] || 0) + (+y.r[c] || 0)); }); y.r[10] = JSON.stringify(sum_(J_(o[10], {}), wins_(y)));
+      const p = Object.assign(G0(), J_(o[8], {})), n = Object.assign(G0(), J_(y.r[8], {})); y.r[8] = JSON.stringify(Object.assign({}, p, { own: sum_(p.own, n.own), shard: p.shard + n.shard, opened: p.opened + n.opened, last: n.last || p.last }));
+    }
+    y.r[9] = JSON.stringify(s); t.getRange(i + 1, 2).setValues([["되돌림"]]); note_(d, y, "초기화를 되돌림", now);
+  }
 };
 const ADMIN = {
   view(d, q, now) { const v = view_(d, null, now); v.all.forEach(a => { a.point = +d.find(a.id).r[7] || 0; }); v.sheet = d.ss.getUrl(); return v; },

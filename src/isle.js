@@ -12,11 +12,12 @@ let guest = null, edit = false, tab = "deco", brush = null, sel = -1, undo = [],
 /* ---------- 저장 ---------- */
 const lk = () => "isle" + me.id;
 export function boot() {
-  own = { ...me.g.own }; const a = store.get(lk()), b = me.isle.g; st = D.clean(a && b ? (a.t >= b.t ? a : b) : a || b, own); if (!st.live.length) st.live = Object.keys(own).filter(k => "mwz".includes(k[0])).slice(0, 3); fill(); value = D.vibe(st, G);
+  own = { ...me.g.own }; const b = me.isle.g, rs = me.isle.rs || 0; let a = store.get(lk()); if (a && (a.rs || 0) !== rs) a = null;   // 선생님이 초기화하면 이 휴대전화에 남은 섬도 버린다
+  st = D.clean(a && b ? (a.t >= b.t ? a : b) : a || b, own); if (!st.live.length) st.live = Object.keys(own).filter(k => "mwz".includes(k[0])).slice(0, 3); if (rs) st.rs = rs; fill(); value = D.vibe(st, G);
 }
 export function save(now) { st.t = Date.now(); store.set(lk(), st); dirty = 1; if (now) push(); }
 export async function push() { if (!dirty || !me || Date.now() - sent < 8000) return; dirty = 0; sent = Date.now(); const r = await call({ a: "save", g: st }); if (!r.ok) dirty = 1; }
-export const refresh = () => { if (!me) return; const raw = songs() - pend; if (pend && raw > base) pend = Math.max(0, pend - (raw - base)), base = raw; own = { ...me.g.own }; if (st && on && !guest) { trayDraw(); hud(); } };
+export const refresh = () => { if (!me) return; const raw = songs() - pend; if (pend && raw > base) pend = Math.max(0, pend - (raw - base)), base = raw; own = { ...me.g.own }; if (st && (st.rs || 0) !== (me.isle.rs || 0)) { boot(); store.set(lk(), st); if (on && !guest) show(); } if (st && on && !guest) { trayDraw(); hud(); } };
 
 /* ---------- 음표 ---------- */
 export function earn(n, x, y) { n = Math.round(n); if (!n) return; st.notes += n; if (n > 0) { st.all += n; } const e = $("inote"); if (e) { e.textContent = num(st.notes); e.parentNode.classList.remove("bump"); void e.offsetWidth; e.parentNode.classList.add("bump"); } if (x !== undefined) pop(`+${n}`, x, y, "gain"); save(); }
