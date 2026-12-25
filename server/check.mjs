@@ -8,14 +8,15 @@ const b = await run([path.join(root, "src", "build.mjs")]); say(!b.k, "묶기 " 
 const T = (n, port, env = {}, hh = h) => run([touch, file, hh], { PORT: port, SNAP: S(n), ...env }), old = { SITE: tmp, SRV: tmp }, soon = String(+h + 24);
 // 첫째: 서버 시험, 새 판, 올라가 있는 판. 둘째: 옛 화면을 켜 둔 학생이 새 서버를 만날 때, 하루 뒤의 새 판
 const [t, a1, a2, z1, z2] = await Promise.all([run([path.join(here, "test.mjs")]), T("new1", 4617, { PART: "main" }), T("new2", 4618, { PART: "song" }), T("old1", 4619, { PART: "main", ...old }), T("old2", 4620, { PART: "song", ...old })]);
-const [m, d1, d2] = await Promise.all([T("mix", 4621, { PART: "main", SITE: tmp }, soon), T("day1", 4622, { PART: "main" }, soon), T("day2", 4623, { PART: "song" }, soon)]);
+const [m, d1, d2, du] = await Promise.all([T("mix", 4621, { PART: "main", SITE: tmp }, soon), T("day1", 4622, { PART: "main" }, soon), T("day2", 4623, { PART: "song" }, soon), T("duel", 4624, { PART: "duel" })]);
 const show = r => { if (r.k) console.log(r.o.split("\n").filter(l => /^걸림|Error/.test(l)).join("\n")); }, get = n => { try { return JSON.parse(fs.readFileSync(S(n), "utf8")); } catch { return { res: {}, snap: {} }; } }, both = (x, y) => ({ res: { ...y.res, ...x.res, "화면 오류 없음": x.res["화면 오류 없음"] && y.res["화면 오류 없음"] }, snap: { ...y.snap, ...x.snap } });
 say(!t.k, "서버 시험 " + (t.o.match(/(ℹ|#) (pass|fail) \d+/g) || []).join(", ")); if (t.k) console.log(t.o.split("\n").filter(l => /not ok|✖/.test(l)).join("\n"));
-for (const [r, nm] of [[a1, "새 판: 화면, 뽑기, 게스트"], [a2, "새 판: 노래, 출격"], [d1, "하루 뒤 새 판: 화면, 뽑기, 게스트"], [d2, "하루 뒤 새 판: 노래, 출격"]]) { say(!r.k, nm); show(r); }
+for (const [r, nm] of [[a1, "새 판: 화면, 뽑기, 게스트"], [a2, "새 판: 노래, 출격"], [d1, "하루 뒤 새 판: 화면, 뽑기, 게스트"], [d2, "하루 뒤 새 판: 노래, 출격"], [du, "새 판: 대전"]]) { say(!r.k, nm); show(r); }
 const N = both(get("new1"), get("new2")), O = both(get("old1"), get("old2")), M = get("mix"), lost = (o, n) => Object.keys(o.res).filter(k => o.res[k] && !n.res[k]);
 if (!Object.keys(O.res).length || !O.res["로그인"]) say(false, "올라가 있는 판을 눌러 보지 못함\n" + z1.o.slice(-400) + z2.o.slice(-400)); else {
   const l = lost(O, N); say(!l.length, "잘 되던 것이 안 됨: " + (l.join(", ") || "없음"));
-  const x = lost(get("old1"), M); say(!x.length, "옛 화면이 새 서버를 만나 안 됨: " + (x.join(", ") || "없음"));
+  const dd = get("day1").res, x = lost(get("old1"), M).filter(k => k in M.res || k in dd);   // 하루짜리 선물처럼 그날에만 있는 단계는 같은 날의 새 화면에도 없으므로 뺀다
+  say(!x.length, "옛 화면이 새 서버를 만나 안 됨: " + (x.join(", ") || "없음"));
   const was = Object.keys(O.res).filter(k => !O.res[k]); if (was.length) console.log("참고 올라가 있는 판에서도 걸리는 것:", was.join(", "));
   for (const v of new Set([...Object.keys(N.snap), ...Object.keys(O.snap)])) { const o = O.snap[v] || {}, m = N.snap[v] || {}, d = [...new Set([...Object.keys(o), ...Object.keys(m)])].filter(k => !o[k] || !m[k] || o[k].some((x, i) => Math.abs(x - m[k][i]) > 6)).map(k => !o[k] ? k + "(새로 생김)" : !m[k] ? k + "(없어짐)" : `${k}(${o[k]} → ${m[k]})`); console.log(d.length ? "확인" : "같음", v + " 화면 자리", d.join(", ")); }
 }

@@ -55,9 +55,14 @@ const ITEMS = {
   d_xylo: ["deco", "실로폰 다리", 1], d_xmas: ["deco", "크리스마스트리", 1], d_speaker: ["deco", "대형 스피커", 2], d_balloon: ["deco", "열기구", 2], d_carousel: ["deco", "회전목마", 2], d_rainbow: ["deco", "무지개 폭포", 3],
   b_base: ["bg", "기본 섬", -1], b_sunset: ["bg", "노을 섬", 1], b_cherry: ["bg", "벚꽃 섬", 1], b_snow: ["bg", "눈 내리는 섬", 2], b_night: ["bg", "밤하늘 섬", 2], b_sea: ["bg", "바닷속 섬", 2],
   b_aurora: ["bg", "오로라 섬", 3],
+  // 12월 25일 신규
+  m_mammoth: ["mon", "빙하 맘모스", 3], m_wolf: ["mon", "트럼본늑대", 2], s_santa: ["skin", "한밤의 산타", 2], m_croc: ["mon", "아코디악어", 1], m_octo: ["mon", "둥둥문어", 1], s_cocoa: ["skin", "코코아 알바", 1],
+  m_clam: ["mon", "캐스터네조개", 0], m_bird: ["mon", "삑삑참새", 0], m_cookie: ["mon", "생강쿠키몬", 0], m_puffer: ["mon", "마라카복어", 0]
 };
 // 날마다 아침 6시에 새로 나오는 것. 그때까지는 뽑기, 도감, 조각 교환에 없다. 하루 10종: 전설 1, 영웅 2, 희귀 3, 일반 4
-const DEBUT = {};
+const DEBUT = {
+  "2026-12-25": ["m_mammoth", "m_wolf", "s_santa", "m_croc", "m_octo", "s_cocoa", "m_clam", "m_bird", "m_cookie", "m_puffer"]
+};
 const NEWEST = Object.keys(DEBUT).sort().pop();   // 이 화면이 아는 가장 늦은 신규 날짜. 서버는 화면이 모르는 신규를 뽑기에서 뺀다
 const knows = (k, d) => !Object.keys(DEBUT).some(x => DEBUT[x].includes(k) && !(x <= String(d || "")));
 const OUT = Object.fromEntries(Object.entries(DEBUT).flatMap(([d, v]) => v.map(k => [k, Date.parse(d + "T06:00:00+09:00")])));

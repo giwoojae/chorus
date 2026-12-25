@@ -162,7 +162,7 @@ const DO = {
     const c = v => Math.max(0, Math.min(1e9, Math.floor(+v) || 0));
     g.put = (Array.isArray(g.put) ? g.put : []).filter(p => Array.isArray(p) && itemOf(p[0]) && own[p[0]] && ["house", "deco"].includes(ITEMS[p[0]][0])).slice(0, 200).map(p => [p[0], n(p[1]), n(p[2]), p[3] ? 1 : 0]);
     g.land = (Array.isArray(g.land) ? g.land : []).filter(p => Array.isArray(p) && /^[a-z]$/.test(p[0])).slice(0, 400).map(p => [p[0], n(p[1]), n(p[2])]);
-    g.live = (Array.isArray(g.live) ? g.live : []).filter(k => itemOf(k) && own[k] && ["mon", "rare"].includes(ITEMS[k][0])).slice(0, 40); g.t = Math.min(Math.max(0, Math.floor(+g.t) || 0), now + 6e4); g.t = +q.g.t > 0 ? g.t : now;
+    g.live = (Array.isArray(g.live) ? g.live : []).filter(k => itemOf(k) && own[k] && ["mon", "rare"].includes(ITEMS[k][0])).slice(0, 40); if (old.g) ["dk", "du"].forEach(k => { if (!(k in g) && k in old.g) g[k] = old.g[k]; }); if (g.dk !== undefined) g.dk = [...new Set(Array.isArray(g.dk) ? g.dk : [])].filter(k => itemOf(k) && own[k] && ["mon", "rare"].includes(ITEMS[k][0])).slice(0, 5); g.t = Math.min(Math.max(0, Math.floor(+g.t) || 0), now + 6e4); g.t = +q.g.t > 0 ? g.t : now;
     ["lv", "s", "notes", "all", "done", "tut", "alt", "enc", "hs", "seen"].forEach(k => { if (k in g) g[k] = c(g[k]); }); old.g = g; const s = JSON.stringify(old); if (s.length > 30000) no_("섬이 너무 커서 저장하지 못했습니다.");
     x.r[9] = s; d.touch(x); return { ok: 1, now };
   },
@@ -175,7 +175,7 @@ const DO = {
     f(d, y, q, now, String(q.why || "").trim().slice(0, 30)); x.r[12] = JSON.stringify(seen.concat(u).slice(-40)); d.touch(y); d.touch(x); return view_(d, x, now);
   },
   notice(d, q, now, x) { if (!boss_(x)) no_("선생님 계정만 할 수 있습니다."); notice_(q, now); return view_(d, x, now); },
-  visit(d, q, now, x) { const y = d.find(q.who); if (!y || boss_(y) && y !== x) no_("명단에 없는 학생입니다."); const v = isle_(y), g = v.g; return { ok: 1, name: y.r[1], isle: { skin: v.skin, bg: v.bg, g: g && { v: 2, t: g.t, s: g.s, land: g.land, put: g.put, live: g.live, lv: g.lv } } }; }
+  visit(d, q, now, x) { const y = d.find(q.who); if (!y || boss_(y) && y !== x) no_("명단에 없는 학생입니다."); const v = isle_(y), g = v.g; return { ok: 1, name: y.r[1], isle: { skin: v.skin, bg: v.bg, g: g && { v: 2, t: g.t, s: g.s, land: g.land, put: g.put, live: g.live, dk: g.dk, lv: g.lv } } }; }
 };
 const note_ = (d, y, t, now) => { y.r[14] = JSON.stringify(J_(y.r[14], []).concat({ t: now, w: t, p: 0 }).slice(-8)); d.log["포인트 내역"].push([stamp_(now), y.r[0], y.r[1], t, 0, +y.r[7] || 0]); };
 const sum_ = (a, b) => { const o = Object.assign({}, a); Object.keys(b).forEach(k => { o[k] = (o[k] || 0) + b[k]; }); return o; };

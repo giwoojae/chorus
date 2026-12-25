@@ -215,14 +215,14 @@ function tickUI() {
   const rk = ranked(all, x => x.win), my = rk.find(o => o.x.id === me.id), up = my && rk.filter(o => o.r < my.r).pop();
   html("win", n >= RULE.end ? `<b class="t">연습 기간 종료</b>모은 포인트와 상자는 계속 쓸 수 있습니다` : n < RULE.start ? `<b class="t">12월 24일 시작</b>아침 6시부터 횟수를 셉니다` : !counted(n) ? `아침 6시까지<b class="t num">${clock}</b>새벽에는 횟수를 세지 않습니다` : `이번 구간 끝나기까지<b class="t num">${clock}</b>${my ? `${my.r}위${up ? `, ${up.r}위와 ${up.n - my.n}곡 차이` : ""}` : "아직 끝까지 들은 곡이 없습니다"}`);
   $("ev").hidden = n >= EVENT.end || boss(); $("ev").textContent = burning(n) ? `${EVENT.name}: 포인트, 상자, 조각 ${EVENT.x}배, 입장권은 ${EVENT.ticket}곡에 1장 (27일 밤 11시 59분까지)` : `${EVENT.name}: 24일 저녁 6시부터 포인트, 상자, 조각 ${EVENT.x}배, 입장권은 ${EVENT.ticket}곡에 1장`;
-  if (view === "rank") rankInfo(clock); if (window.GAME && view === "play") GAME.Stage.ui();
+  if (view === "rank") rankInfo(clock); if (window.GAME && view === "play") GAME.Stage.ui(); if (window.GAME && view === "duel") GAME.Duel.ui();
 }
 const skins = () => isl().skin, isl = () => me.isle;
 let view = "", rseg = "win", bseg = "mon";
 function go(v) {
   const was = view; view = v; for (const s of document.querySelectorAll("#app>section")) s.hidden = s.id !== "v-" + v;
-  for (const b of $("nav").children) { b.classList.toggle("on", b.dataset.v === v); b.setAttribute("aria-current", b.dataset.v === v ? "page" : "false"); }
-  document.body.dataset.v = v; if (was === "isle") GAME.Isle.hide(); if (was === "play") GAME.Stage.hide(); if (v === "isle") GAME.Isle.show(); if (v === "play") GAME.Stage.show();
+  for (const b of $("nav").children) { const o = b.dataset.v === (v === "duel" ? "play" : v); b.classList.toggle("on", o); b.setAttribute("aria-current", o ? "page" : "false"); }
+  document.body.dataset.v = v; if (was === "isle") GAME.Isle.hide(); if (was === "play") GAME.Stage.hide(); if (was === "duel") GAME.Duel.hide(); if (v === "isle") GAME.Isle.show(); if (v === "play") GAME.Stage.show(); if (v === "duel") GAME.Duel.show();
   if (v === "rank") call({ a: "state" }); paint();
 }
 function paint() {
@@ -264,10 +264,10 @@ function paintBook() {
 }
 function sheet(h) { $("sheet").innerHTML = `<div>${h}</div>`; $("sheet").hidden = false; $("sheet").querySelector("button")?.focus({ preventScroll: true }); }
 const shut = () => { $("sheet").hidden = true; window.onSheet = null; };
-function skillText(k) { const s = "mwz".includes(k[0]) && k[1] === "_" && window.GAME && GAME.Stage.skillOf(k); const t = s && GAME.Stage.tierText(k); return s ? `<div class="skl" style="--c:${s.c}"><b class="t">${s.n}</b><p>${s.h}.${k[0] === "w" ? " 각성해서 더 자주 씁니다." : k[0] === "z" ? " 반짝 몬스터라서 더 자주 씁니다." : ""}</p>${t ? `<b class="t">${GRADES[ITEMS[k][2]]} ${t[0]}: ${t[1]}</b><p>${t[2]}.</p>` : ""}<b class="t">${s.u[0]}</b><p>출격 중에 고르는 전용 증강입니다. ${s.u[1]}.</p></div>` : ""; }
+function skillText(k) { const s = "mwz".includes(k[0]) && k[1] === "_" && window.GAME && GAME.Stage.skillOf(k); const t = s && GAME.Stage.tierText(k), l = s && GAME.Stage.elemText(k); return s ? `<div class="skl" style="--c:${s.c}"><b class="t">${s.n}</b><p>${s.h}.${k[0] === "w" ? " 각성해서 더 자주 씁니다." : k[0] === "z" ? " 반짝 몬스터라서 더 자주 씁니다." : ""}</p><b class="t" style="color:${l.c}">${l.n} 속성: ${l.s}</b><p>${l.h}.</p>${t ? `<b class="t">${GRADES[ITEMS[k][2]]} ${t[0]}: ${t[1]}</b><p>${t[2]}.</p>` : ""}<b class="t">${s.u[0]}</b><p>출격 중에 고르는 전용 증강입니다. ${s.u[1]}.</p></div>` : ""; }
 function detail(k) {
   const [kd, nm, gr] = ITEMS[k], own = gr < 0 || me.g.own[k], c = GACHA.price[gr];
-  sheet(`<img class="pic ${own ? "" : "no"}" src="${pic(k)}" alt=""><h2 class="t">${nm}</h2><p><span class="tag" style="--c:${GC(gr)}">${gr < 0 ? "기본" : GRADES[gr]}</span> ${KINDS[kd]}</p>${skillText(k)}${!own ? `<button class="btn t" data-pick="${k}" ${me.g.shard >= c ? "" : "disabled"}>조각 ${c}개로 받기</button><p class="small">가진 조각 ${me.g.shard}개</p>` : kd === "skin" ? (k === skins() ? `<p>지금 쓰고 있는 모습입니다.</p>` : `<button class="btn t" data-skin="${k}">이 모습으로 바꾸기</button>`) : kd === "bg" ? (k === isl().bg ? `<p>지금 쓰고 있는 배경입니다.</p>` : `<button class="btn t" data-bg="${k}">이 배경으로 바꾸기</button>`) : `<p class="small">내 섬의 꾸미기에서 놓을 수 있습니다.</p>`}<button class="quiet" data-x>닫기</button>`);
+  sheet(`<img class="pic ${own ? "" : "no"}" src="${pic(k)}" alt=""><h2 class="t">${nm}</h2><p><span class="tag" style="--c:${GC(gr)}">${gr < 0 ? "기본" : GRADES[gr]}</span> ${KINDS[kd]}</p>${!own ? `<button class="btn t" data-pick="${k}" ${me.g.shard >= c ? "" : "disabled"}>조각 ${c}개로 받기</button><p class="small">가진 조각 ${me.g.shard}개</p>` : kd === "skin" ? (k === skins() ? `<p>지금 쓰고 있는 모습입니다.</p>` : `<button class="btn t" data-skin="${k}">이 모습으로 바꾸기</button>`) : kd === "bg" ? (k === isl().bg ? `<p>지금 쓰고 있는 배경입니다.</p>` : `<button class="btn t" data-bg="${k}">이 배경으로 바꾸기</button>`) : `<p class="small">내 섬의 꾸미기에서 놓을 수 있습니다.</p>`}<button class="quiet" data-x>닫기</button>${skillText(k)}`);
 }
 async function busy(b, q) { b.disabled = true; const r = await call(q); b.disabled = false; if (!r.ok) toast(r.say); return r.ok && r; }
 $("sheet").onclick = async e => {
@@ -299,6 +299,7 @@ $("dbtn").onclick = e => { const b = e.target.closest("button"); if (b && !b.dis
 const noteNew = () => notes.length && !boss() && notes[0].t > (store.get("nt" + me.id) || 0);
 // 패치노트: 학생이 알아볼 바뀐 점만 적는다. 새 판을 맨 위에 더한다. 자세한 기록은 PATCH.md. 깜짝 선물처럼 미리 알리지 않기로 한 것은 적지 않는다
 const PATCH = [
+  ["2.2", "12월 25일", ["신규 캐릭터 10종이 나왔습니다. 전설 빙하 맘모스, 영웅 트럼본늑대와 한밤의 산타가 있습니다.", "대전이 생겼습니다. 출격 화면의 대전 단추로 들어갑니다. 몬스터 다섯을 골라 반 친구의 편성과 겨룹니다. 친구의 몬스터는 컴퓨터가 움직입니다.", "대전도 입장권 1장을 씁니다. 듣고 있는 파트의 줄이 더 강합니다.", "출격 스킬에 속성이 생겼습니다. 불, 얼음, 번개, 어둠, 빛, 바람, 독마다 효과가 다릅니다. 도감에서 볼 수 있습니다.", "출격, 섬, 뽑기, 단추 소리를 모두 새로 만들었습니다.", "스킬을 쓸 때 멈추는 시간을 줄였습니다."]],
   ["2.1", "12월 25일", ["상자를 두드릴 때마다 색이 바뀝니다. 전설이 나올 때는 화면이 금빛으로 빛납니다.", "몬스터 크기가 동물에 따라 달라집니다. 고래는 크고 쥐는 작습니다.", "효과음을 새로 만들었습니다. 위쪽 스피커 단추로 줄이거나 끌 수 있습니다.", "출격에서 몬스터마다 전용 스킬을 씁니다. 도감에서 몬스터를 누르면 설명이 나옵니다.", "스킬은 등급마다 다릅니다. 희귀는 여운, 영웅은 마무리, 전설은 필살기가 이어집니다.", "스킬을 쓸 때 몬스터가 화면에 크게 나오고, 왼쪽 아래에 다음 스킬까지 남은 시간이 보입니다.", "출격 중에 고르는 전용 증강이 생겼습니다.", "출격에서 몬스터와 캐릭터가 저마다 다른 걸음으로 움직이고, 가는 쪽을 봅니다.", "스킬이 생긴 만큼 출격 2단계부터 적의 체력이 조금 늘었습니다.", "출격에서 적의 공격이 더 잘 보입니다.", "몬스터가 눈 감은 모습을 새로 그렸습니다.", "공지사항에서 패치노트를 볼 수 있습니다."]],
   ["2.0", "12월 24일", ["크리스마스 버닝을 시작했습니다. 27일 밤 11시 59분까지 포인트와 상자가 두 배이고, 입장권은 두 곡에 1장입니다.", "뽑기에서 상자를 직접 두드려 열고 카드를 뒤집습니다. 확률은 그대로입니다.", "출격 무기 8종의 공격 모습을 새로 만들었습니다. 공격력은 그대로입니다.", "상자가 열리지 않던 오류를 고쳤습니다."]],
   ["1.9", "12월 24일", ["화면을 나갔다 온 뒤 이어 듣기가 되지 않던 오류를 고쳤습니다.", "상자를 열 때 건너뛰기 단추가 생겼습니다.", "공지사항이 생겼습니다."]],
@@ -309,7 +310,7 @@ function noteDot() { $("bnote").classList.toggle("dot", !!noteNew() || patchNew(
 function notice(tab) {
   const pt = tab === "patch"; if (pt) store.set("pt" + me.id, PATCH[0][0]); else if (notes.length) store.set("nt" + me.id, notes[0].t); noteDot();
   const seg = `<div class="seg ns"><button data-n="note" class="${pt ? "" : "on"}">공지</button><button data-n="patch" class="${pt ? "on" : patchNew() ? "dot" : ""}">패치노트</button></div>`;
-  window.onSheet = null; if (pt) { sheet(`<h2 class="t">공지사항</h2>${seg}<ul class="nl pn">${PATCH.map(([v, d, l]) => `<li><b class="t">${v}</b><time>${d}</time><ul>${l.map(x => `<li>${x}</li>`).join("")}</ul></li>`).join("")}</ul><button class="btn t blue" data-x>확인</button>`); window.onSheet = b => { if (!b || b.dataset.n !== "note") return false; notice(); return true; }; return; }
+  window.onSheet = null; if (pt) { sheet(`<h2 class="t">공지사항</h2>${seg}<ul class="nl pn">${PATCH.map(([v, d, l]) => `<li><b class="t">${v}</b><time>${d}</time><ul>${l.map(x => `<li>${x}</li>`).join("")}</ul></li>`).join("")}</ul><p class="small">효과음 일부: <a href="https://opengameart.org/content/jc-sounds-fantasy-sfx-pack-vol-1" target="_blank" rel="noopener" style="color:inherit">Fantasy SFX Pack Vol 1, JC Sounds</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.ko" target="_blank" rel="noopener" style="color:inherit">CC BY 4.0</a>, 편집함)</p><button class="btn t blue" data-x>확인</button>`); window.onSheet = b => { if (!b || b.dataset.n !== "note") return false; notice(); return true; }; return; }
   const day = t => { const d = new Date(t + 9 * 36e5); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${d.getUTCHours()}시 ${String(d.getUTCMinutes()).padStart(2, "0")}분`; };
   sheet(`<h2 class="t">공지사항</h2>${seg}${boss() ? `<div class="nw"><textarea id="nw" maxlength="500" rows="4" placeholder="모든 학생에게 보일 공지를 쓰십시오." aria-label="공지 내용"></textarea><button class="btn t" data-n="add">올리기</button></div>` : ""}<ul class="nl">${notes.map(n => `<li><time>${day(n.t)}</time><p>${esc(n.w)}</p>${boss() ? `<button class="quiet" data-n="del" data-u="${esc(n.u)}">지우기</button>` : ""}</li>`).join("") || "<li><p>아직 공지가 없습니다.</p></li>"}</ul><button class="btn t blue" data-x>${boss() ? "닫기" : "확인"}</button>`);
   if (boss()) $("nw").blur(); const u = newId();
@@ -348,6 +349,7 @@ function manage(id) {
     const r = await busy(b, { a: "manage", who: id, k: g, n: g === "ban" ? n : +n, why: $("mwhy").value, u: newId() }); if (r) { toast("반영했습니다."); manage(id); } else if (b.isConnected) { delete b.dataset.ok; b.textContent = b.dataset.t; } return true;
   };
 }
+$("sduel").onclick = () => go("duel"); $("duout").onclick = () => go("play");
 $("rlist").onclick = async e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.who === me.id) return go("isle"); if (boss()) return manage(b.dataset.who); const r = await busy(b, { a: "visit", who: b.dataset.who }); if (r) { go("isle"); GAME.Isle.show(r); } };
 $("play").onclick = () => st === "play" && !a.paused ? stop() : play(); $("spause").onclick = stop;
 $("back").onclick = () => play();
