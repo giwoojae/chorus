@@ -42,6 +42,7 @@ const say = (s, z = 1500) => { const e = $("dutip"); e.textContent = s; e.classL
 function send(i, l) { const S = G.s[0], k = S.deck[i]; if (G.over || count > 0 || !live()) return; if (S.en < k.c) { say("기운이 모자랍니다"); sfx("tick"); return; } if (k.wait > 0) { say("아직 쉬는 중입니다"); return; } if (!R.drop(G, 0, i, l)) { say("더 내보낼 수 없습니다"); return; } sel = -1; if (navigator.vibrate) navigator.vibrate(12); }
 const laneAt = x => Math.max(0, Math.min(2, Math.floor(x / w * 3))), live = () => window.playState() === "play" && !document.hidden;
 const add = o => fx.push({ a: 0, d: .4, ...o }), snd = (n, o = {}) => elem("b", n, { v: .8 * (o.v || 1), gap: o.gap || .05 }) || sfx({ note: "w_note", cutl: "w_rang", hit: "hit", crit: "crit", down: "down", hurt: "hurt", ult: "warn" }[n], o);
+const showCut = (k, g) => { cut = { k, g, t: 0, hold: g > 2 ? 1.35 : 1, T: g > 2 ? 1.35 : 1 }; };   // 컷이 화면을 가리는 동안 싸움을 멈춘다
 function events() {
   for (const e of G.ev) {
     const u = e.u;
@@ -51,7 +52,7 @@ function events() {
     if (e.e === "hit") { const f = e.f, x = UX(f), y = Y(f.x) - size(f.k) * .4; f.kick = .1; if (e.how === "skill") tx.push({ t: Math.round(e.d), x, y: y - 12, a: 0, c: L_.EL[e.from.el].c, z: 19 }); else if (e.d > 14 && e.how !== "burn" && e.how !== "ven") tx.push({ t: Math.round(e.d), x, y, a: 0, c: f.s ? "#fff" : "#ffc2cd", z: 13 }); if (e.how === "bomb") add({ k: "burst", x, y: y + 10, r: 24, c: COL.bomb, d: .32, s: f.id }); else if (e.how !== "burn" && e.how !== "ven") add({ k: "flash", x, y, r: 11, c: COL[e.how] || "#fff2b0", d: .18 }); if (!f.s || e.from && !e.from.s) snd(e.d > 40 ? "crit" : "hit", { v: .4, gap: .07 }); }
     if (e.e === "arc") add({ k: "zap", x: UX(e.a), y: Y(e.a.x) - 16, u: UX(e.b), v: Y(e.b.x) - 16, c: "#8f9bff", d: .3, s: 3 });
     if (e.e === "pop") { add({ k: "el", el: "dark", x: UX(u), y: Y(u.x), r: 34, d: .55 }); }
-    if (e.e === "skill") { if (!u.s && u.g > 1 && !seen.has(u.k)) { seen.add(u.k); cut = { k: u.k, g: u.g, t: 0, hold: [0, 0, .3, .7][u.g], T: [0, 0, 1, 1.35][u.g] }; snd("cutl", { v: .6 }); } else tx.push({ t: skillOf(u.k).n, x: UX(u), y: Y(u.x) - size(u.k) - 12, a: 0, c: TINT[u.g], z: 14 + u.g, d: 1 }); u.pop = 1; elem(u.el, u.g === 3 ? "l" : u.g ? "m" : "s", { v: u.s ? .55 : .85, lead: cut && cut.t === 0 ? cut.hold + .3 : .3, gap: .3 }); }
+    if (e.e === "skill") { if (!u.s && u.g > 1 && !seen.has(u.k)) { seen.add(u.k); showCut(u.k, u.g); snd("cutl", { v: .6 }); } else tx.push({ t: skillOf(u.k).n, x: UX(u), y: Y(u.x) - size(u.k) - 12, a: 0, c: TINT[u.g], z: 14 + u.g, d: 1 }); u.pop = 1; elem(u.el, u.g === 3 ? "l" : u.g ? "m" : "s", { v: u.s ? .55 : .85, lead: cut && cut.t === 0 ? cut.hold + .3 : .3, gap: .3 }); }
     if (e.e === "boom") { for (const l of e.all ? [0, 1, 2] : [u.lane]) add({ k: "el", el: u.el, x: LX(l), y: Y(e.x) + 6, r: Math.min(w / 5.2, U(e.r)) + 12, d: .75, wait: Math.abs(l - u.lane) * .06 }); shake = Math.max(shake, [.12, .18, .3, .5][u.g]); }
     if (e.e === "die") { add({ k: "burst", x: UX(u), y: Y(u.x) - 14, r: 30, c: u.s ? "#ff9db3" : "#a8c8ff", d: .4, s: u.id }); add({ k: "puff", x: UX(u), y: Y(u.x), r: 34, d: .6, s: u.id }); snd("down", { v: .45, gap: .1 }); }
     if (e.e === "stage") { hitS[e.s] = .18; add({ k: "flash", x: w / 2 + (Math.random() - .5) * 50, y: Y(e.s ? 103 : -3) - 10, r: 16, c: COL[u.t], d: .22 }); snd(e.s ? "hit" : "hurt", { v: .5, gap: .12 }); }
@@ -146,4 +147,4 @@ function wire() {
 export function show() { on = true; if (!cv) wire(); if (G) { document.body.classList.add("hunt"); fit(); last = performance.now(); raf = requestAnimationFrame(loop); } else menu(); }
 export function hide() { on = false; cancelAnimationFrame(raf); drag = null; document.body.classList.remove("hunt"); }
 export const ui = menu;
-export const debug = { get G() { return G; }, get cut() { return cut; }, R, begin, meet, BOT };
+export const debug = { get G() { return G; }, get cut() { return cut; }, show: g => showCut(G.s[0].deck[0].k, g), R, begin, meet, BOT };

@@ -6,9 +6,11 @@ git("archive", "-o", path.join(tmp, "o.tar"), base); execFileSync("tar", ["-xf",
 let bad = 0; const say = (ok, t) => { if (!ok) bad++; console.log(ok ? "통과" : "걸림", t); }, touch = path.join(here, "touch.mjs"), S = n => path.join(tmp, n + ".json");
 const b = await run([path.join(root, "src", "build.mjs")]); say(!b.k, "묶기 " + b.o.trim());
 const T = (n, port, env = {}, hh = h) => run([touch, file, hh], { PORT: port, SNAP: S(n), ...env }), old = { SITE: tmp, SRV: tmp }, soon = String(+h + 24);
-// 첫째: 서버 시험, 새 판, 올라가 있는 판. 둘째: 옛 화면을 켜 둔 학생이 새 서버를 만날 때, 하루 뒤의 새 판
-const [t, a1, a2, z1, z2] = await Promise.all([run([path.join(here, "test.mjs")]), T("new1", 4617, { PART: "main" }), T("new2", 4618, { PART: "song" }), T("old1", 4619, { PART: "main", ...old }), T("old2", 4620, { PART: "song", ...old })]);
-const [m, d1, d2, du] = await Promise.all([T("mix", 4621, { PART: "main", SITE: tmp }, soon), T("day1", 4622, { PART: "main" }, soon), T("day2", 4623, { PART: "song" }, soon), T("duel", 4624, { PART: "duel" })]);
+// 두 화면씩 돌린다. 네 화면을 한꺼번에 돌리면 컴퓨터가 느려져 노래가 3.5초 안에 켜지지 않고, 없는 오류가 걸린다(2.2, 2.2.1에서 겪음)
+const [t, a1, a2] = await Promise.all([run([path.join(here, "test.mjs")]), T("new1", 4617, { PART: "main" }), T("new2", 4618, { PART: "song" })]);
+const [z1, z2] = await Promise.all([T("old1", 4619, { PART: "main", ...old }), T("old2", 4620, { PART: "song", ...old })]);
+const [m, d2] = await Promise.all([T("mix", 4621, { PART: "main", SITE: tmp }, soon), T("day2", 4623, { PART: "song" }, soon)]);   // 옛 화면을 켜 둔 학생이 새 서버를 만날 때, 하루 뒤의 새 판
+const [d1, du] = await Promise.all([T("day1", 4622, { PART: "main" }, soon), T("duel", 4624, { PART: "duel" })]);
 const show = r => { if (r.k) console.log(r.o.split("\n").filter(l => /^걸림|Error/.test(l)).join("\n")); }, get = n => { try { return JSON.parse(fs.readFileSync(S(n), "utf8")); } catch { return { res: {}, snap: {} }; } }, both = (x, y) => ({ res: { ...y.res, ...x.res, "화면 오류 없음": x.res["화면 오류 없음"] && y.res["화면 오류 없음"] }, snap: { ...y.snap, ...x.snap } });
 say(!t.k, "서버 시험 " + (t.o.match(/(ℹ|#) (pass|fail) \d+/g) || []).join(", ")); if (t.k) console.log(t.o.split("\n").filter(l => /not ok|✖/.test(l)).join("\n"));
 for (const [r, nm] of [[a1, "새 판: 화면, 뽑기, 게스트"], [a2, "새 판: 노래, 출격"], [d1, "하루 뒤 새 판: 화면, 뽑기, 게스트"], [d2, "하루 뒤 새 판: 노래, 출격"], [du, "새 판: 대전"]]) { say(!r.k, nm); show(r); }

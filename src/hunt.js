@@ -166,11 +166,11 @@ const H = {   // skill.js가 쓰는 도구
 };
 const SKX = 1; let NOEL = 0;
 const TINT = g => ["#c9d2e6", "#5cc8ff", "#e08cff", "#ffd84a"][g];   // app.css의 --g0~3과 같은 값. 캔버스는 var()를 읽지 못한다
-const HOLD = [[0, 0], [0, 0], [.3, 0], [.7, .25]], SHOW = [.65, .7, .85, 1];   // 등급별 [첫 번째, 그다음] 멈추는 시간과 컷이 보이는 시간. 노래를 듣는 데 거슬리지 않게 처음 한 번만 길다
+const SHOW = [[.65, .65], [.7, .7], [1, .85], [1.35, 1.1]], HOLD = [.2, .25, 9, 9];   // 등급별 [첫 번째, 그다음] 컷이 보이는 시간, 싸움이 멈추는 시간. 영웅과 전설은 띠가 화면을 가리므로 컷이 사라질 때까지 멈춘다
 function cast(e) {   // 컷이 먼저 나오고 스킬이 뒤따른다
   const g = e.g || 0, k = L_.elemOf(e.k), fin = tierOf(e.k, g, weaponOf(e.k)); e.sc += e.scm = e.sk.cd * ("wz".includes(e.k[0]) ? AWAKE : 1); e.pop = 1;
   const go = () => { e.pop = 1; under(NOEL ? null : { k, g, p: H.P(e) }, () => { e.sk.f(e, e.sp, H); if (fin) H.later([0, .5, .85, 1][g], () => { if (!G.sim && g > 1) { G.big = { t: fin[0], col: TINT(g), a: .25, z: g === 3 ? 38 : 28 }; } if (EL) EL = { ...EL, first: 0 }; fin[2](e, H); }); }); };
-  if (G.sim) return go(); const hold = E.CALM ? 0 : HOLD[g][e.seen ? 1 : 0]; e.seen = 1; elem(k, g === 3 ? "l" : g ? "m" : "s", { v: [.95, .8, .88, .92][g], r: [1, 1, .88, 1][g], lead: hold + .3, gap: .3 }); G.skc = { e, g, t: 0, hold, T: SHOW[g] + hold * .5, fin }; snd(g > 1 ? "cutl" : "cut", { v: [.5, .6, .6, .7][g] }); if (g === 3 && navigator.vibrate) navigator.vibrate(25); H.later(.2, go);
+  if (G.sim) return go(); const T = SHOW[g][e.seen ? 1 : 0], hold = Math.min(T, HOLD[g]); e.seen = 1; elem(k, g === 3 ? "l" : g ? "m" : "s", { v: [.95, .8, .88, .92][g], r: [1, 1, .88, 1][g], lead: hold + .3, gap: .3 }); G.skc = { e, g, t: 0, hold, T, fin }; snd(g > 1 ? "cutl" : "cut", { v: [.5, .6, .6, .7][g] }); if (g === 3 && navigator.vibrate) navigator.vibrate(25); H.later(.2, go);
 }
 function fields(dt) {   // 미뤄 둔 일과 바닥에 남는 것
   const g = G; g.fast -= dt; g.keen -= dt; for (let i = g.q.length - 1; i >= 0; i--) { const o = g.q[i]; if ((o.t -= dt) <= 0) { g.q.splice(i, 1); if (!g.over) o.f(); if (g !== G) return; } }
